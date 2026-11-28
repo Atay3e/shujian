@@ -88,7 +88,7 @@ export function startViewer(root, st, opt = {}) {
   }
   function setTimeoutPeek() { const at = clock.now + 2.6; const off = clock.onFrame(() => { if (clock.now >= at) { off(); if (card.open < 0.02 && opened && root.contains(stageEl)) peek(); } }); }
   card.el.addEventListener('click', async () => {
-    if (!opened || stage.inEnv || stage._busy) return;
+    if (!opened || stage.inEnv || stage._busy || stage.swallowClick) return;
     stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
     if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }
     stage._busy = false;

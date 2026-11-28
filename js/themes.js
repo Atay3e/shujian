@@ -102,4 +102,16 @@ export const THEMES = [
     },
   },
 ];
+// 两款新卡：把已有的树换一种纸和墨
+{
+  const by = (id) => THEMES.find((t) => t.id === id);
+  THEMES.push({ ...by('ink'), id: 'pine', name: '松夜', tree: (seed) => inkTree(seed, { ink: '#f4ecd8' }),
+    paper: by('foil').paper, ink: '#f4ecd8', sub: '#cdbf9c', accent: '#e2c273', nameFont: by('snow').nameFont, nameSize: 62, nameLatSize: 74,
+    deco: 'assets/deco/snow', bulbs: ['#fff2c4', '#ffd98a', '#ff9d7a'], glow: 'lighter', flake: ['rgba(255,255,255,.9)', null], wire: 'rgba(244,236,216,.5)',
+    env: by('ink').env, liner: { kind: 'stars', a: '#1c3a2c', b: '#e2c273' }, seal: 'gold', decor: by('snow').decor });
+  THEMES.push({ ...by('snow'), id: 'berry', name: '绯雪', paper: by('cut').paper, ink: '#fffaf0', sub: '#f6d9d0', accent: '#f1d58a',
+    deco: 'assets/deco/cut', bulbs: by('cut').bulbs, flake: by('cut').flake, wire: by('cut').wire, env: by('cut').env, liner: { kind: 'dots', a: '#a4262b', b: '#fffaf0' }, seal: 'pearl', decor: by('cut').decor });
+}
+export const BULBS = { warm: { label: '暖白', c: ['#fff0c8', '#ffe0a0', '#fff7e2'] }, multi: { label: '彩色', c: ['#ff6b5a', '#4fc38a', '#ffd15c'] }, gold: { label: '金红', c: ['#f6c95e', '#e2483a', '#ffe9a8'] }, none: { label: '不要', c: null } };
+export const DECOS = [['ink', '水彩'], ['foil', '烫金'], ['cut', '纸雕'], ['type', '套印'], ['snow', '白描'], ['none', '不要']];
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];

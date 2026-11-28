@@ -13,14 +13,16 @@ export function pack(st) {
   return {
     t: st.theme, n: st.to, g: st.title, m: st.msg, f: st.from, v: st.v | 0, mf: st.font || '',
     w: st.seal || '', k: st.motif || '', d: st.date || '', mu: st.music ?? '',
-    s: (st.stickers || []).map((s) => [s.i, s.l === 'in' ? 1 : 0, s.x, s.y, Math.round(s.s * 100), s.r, s.h]),
+    gt: st.gt || undefined, gb: st.gb || undefined, bl: st.bulb || undefined, sf: st.snowfall || undefined, nf: st.nf || undefined, ev: st.ev || undefined, ln: st.ln || undefined,
+    s: (st.stickers || []).map((s) => [s.i, s.l === 'in' ? 1 : s.l === 'left' ? 2 : 0, s.x, s.y, Math.round(s.s * 100), s.r, s.h]),
   };
 }
 export function unpack(o) {
   return {
     theme: o.t, to: o.n || '', title: o.g || '', msg: o.m || '', from: o.f || '', v: o.v | 0, font: o.mf || '',
     seal: o.w || '', motif: o.k || '', date: o.d || '', music: o.mu ?? '',
-    stickers: (o.s || []).slice(0, 40).map((a) => ({ i: String(a[0]), l: a[1] ? 'in' : 'cover', x: +a[2] || 0, y: +a[3] || 0, s: (+a[4] || 100) / 100, r: +a[5] || 0, h: a[6] == null ? -1 : +a[6] })),
+    gt: o.gt || '', gb: o.gb || '', bulb: o.bl || '', snowfall: o.sf || '', nf: o.nf || '', ev: o.ev || '', ln: o.ln || '',
+    stickers: (o.s || []).slice(0, 40).map((a) => ({ i: String(a[0]), l: a[1] === 2 ? 'left' : a[1] ? 'in' : 'cover', x: +a[2] || 0, y: +a[3] || 0, s: (+a[4] || 100) / 100, r: +a[5] || 0, h: a[6] == null ? -1 : +a[6] })),
   };
 }
 

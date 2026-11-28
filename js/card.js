@@ -1,12 +1,12 @@
 // 贺卡本体：封面（纸、树、名字、贴纸层）、内页（留言）、翻开合上、倾斜反光。
 import { clock, tween, ease, clamp, el, hiCanvas, hashStr, isCJK } from './core.js';
-import { themeById, MSG_FONTS } from './themes.js';
+import { themeById, MSG_FONTS, BULBS } from './themes.js';
 import { paperURL } from './paper.js';
 
 export const CARD_W = 600, CARD_H = 840;
 
 export const DEFAULTS = {
-  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [],
+  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '',
 };
 
 export function seedOf(data) { return (hashStr((data.to || '').trim() || '圣诞快乐') + (data.v | 0) * 7919) >>> 0; }
@@ -66,7 +66,8 @@ export class Card {
     const [ec, eg] = hiCanvas(150, 210, 2); ec.className = 'emblem'; back.appendChild(ec); this.emblemG = eg;
     this.colo = el('div', 'colophon', back);
     this.backShade = el('div', 'shade', back);
-    this.layers = { cover: this.layerCover, in: this.layerIn };
+    this.layerLeft = el('div', 'stk-layer', back); this.layerLeft.dataset.layer = 'left';
+    this.layers = { cover: this.layerCover, in: this.layerIn, left: this.layerLeft };
   }
 
   get theme() { return themeById(this.data.theme); }
@@ -80,11 +81,12 @@ export class Card {
     this.rightPaper.style.backgroundImage = insideURL; this.backPaper.style.backgroundImage = insideURL;
     const s = this.el.style;
     s.setProperty('--ink', th.ink); s.setProperty('--sub', th.sub); s.setProperty('--accent', th.accent); s.setProperty('--msg-ink', th.msgInk);
-    s.setProperty('--name-font', th.nameFont); s.setProperty('--cap-font', th.capFont);
+    s.setProperty('--name-font', d.nf && MSG_FONTS[d.nf] ? MSG_FONTS[d.nf].css : th.nameFont); s.setProperty('--cap-font', th.capFont);
     this.capName.style.fontWeight = th.nameWeight;
     this.capName.classList.toggle('foil', !!th.foil); this.capTitle.classList.toggle('foil', !!th.foil);
-    if (th.deco) { this.decoB.src = th.deco + '-bottom.webp'; this.decoT.src = th.deco + '-top.webp'; }
-    this.decoB.style.display = this.decoT.style.display = th.deco ? '' : 'none';
+    const gb = d.gb || th.deco.split('/').pop(), gt = d.gt || th.deco.split('/').pop();
+    if (gb !== 'none') this.decoB.src = `assets/deco/${gb}-bottom.webp`; if (gt !== 'none') this.decoT.src = `assets/deco/${gt}-top.webp`;
+    this.decoB.style.display = gb === 'none' ? 'none' : ''; this.decoT.style.display = gt === 'none' ? 'none' : '';
     this._sprites = null; this._applyDeco();
     this._drawDecor();
     this.setText();
@@ -199,7 +201,7 @@ export class Card {
   }
   setOpen(o) {
     this.open = o;
-    const ang = o * (this.opt.openAngle || 174);
+    const ang = o * (this.opt.openAngle || 180);
     this.leaf.style.transform = `rotateY(${-ang}deg)`;
     const s = Math.sin((ang * Math.PI) / 180);
     this.frontShade.style.opacity = 0.42 * s;
@@ -252,7 +254,8 @@ export class Card {
   }
   _fx(dt, t) {
     const g = this.fxG, th = this.theme; g.clearRect(0, 0, CARD_W, CARD_H);
-    const lit = this.lit || 0;
+    const bsel = BULBS[this.data.bulb], bulbs = bsel ? bsel.c : th.bulbs;
+    const lit = bulbs ? this.lit || 0 : 0;
     if (lit > 0 && this.lights) {
       // 电线
       g.strokeStyle = th.wire || 'rgba(0,0,0,.3)'; g.lineWidth = 0.7; g.globalAlpha = Math.min(1, lit * 2);
@@ -263,16 +266,16 @@ export class Card {
         const tw = 0.62 + 0.38 * Math.sin(t * 2.1 + b.ph) * Math.sin(t * 0.7 + b.ph * 1.7);
         const R = b.r * (th.glow === 'lighter' ? 3.6 : 2.4) * (0.8 + 0.4 * on);
         g.globalAlpha = on * tw * (th.glow === 'lighter' ? 0.62 : 0.6);
-        g.drawImage(this._sprite(th.bulbs[b.c]), b.x - R, b.y - R, R * 2, R * 2);
+        g.drawImage(this._sprite(bulbs[b.c]), b.x - R, b.y - R, R * 2, R * 2);
       }
       g.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < n; i++) { const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break; g.globalAlpha = on; g.fillStyle = th.glow === 'lighter' ? '#fffdf2' : th.bulbs[b.c]; g.beginPath(); g.arc(b.x, b.y, b.r * (th.glow === 'lighter' ? 0.42 : 0.62), 0, 6.3); g.fill(); if (th.glow !== 'lighter') { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(b.x - b.r * 0.2, b.y - b.r * 0.2, b.r * 0.2, 0, 6.3); g.fill(); } }
+      for (let i = 0; i < n; i++) { const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break; g.globalAlpha = on; g.fillStyle = th.glow === 'lighter' ? '#fffdf2' : bulbs[b.c]; g.beginPath(); g.arc(b.x, b.y, b.r * (th.glow === 'lighter' ? 0.42 : 0.62), 0, 6.3); g.fill(); if (th.glow !== 'lighter') { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(b.x - b.r * 0.2, b.y - b.r * 0.2, b.r * 0.2, 0, 6.3); g.fill(); } }
       // 树顶的光晕和四道光芒
       const top = clamp((lit - 0.85) / 0.15);
       if (top > 0) {
         const pulse = 0.85 + 0.15 * Math.sin(t * 1.6), R = 56 * (0.7 + 0.3 * top) * pulse;
         g.globalCompositeOperation = th.glow || 'source-over'; g.globalAlpha = top * (th.glow === 'lighter' ? 0.6 : 0.4);
-        g.drawImage(this._sprite(th.bulbs[0]), 300 - R, this.starY - R, R * 2, R * 2);
+        g.drawImage(this._sprite(bulbs[0]), 300 - R, this.starY - R, R * 2, R * 2);
         g.globalAlpha = top * 0.75; g.fillStyle = th.glow === 'lighter' ? '#fff6d8' : 'rgba(255,214,130,.9)';
         g.save(); g.translate(300, this.starY); g.rotate(Math.sin(t * 0.4) * 0.12);
         for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); const L = (k % 2 ? 46 : 70) * pulse; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(L, 0); g.lineTo(0, 1.6); g.closePath(); g.fill(); }
@@ -281,7 +284,7 @@ export class Card {
       g.globalAlpha = 1;
     }
     // 卡里的雪
-    const sn = this.snowA || 0;
+    const sn = this.data.snowfall === 'off' ? 0 : this.snowA || 0;
     if (sn > 0 && this.flakes) {
       const [fc, oc] = th.flake || ['rgba(255,255,255,.9)', null];
       for (const f of this.flakes) {
@@ -298,9 +301,9 @@ export class Card {
   // 上下两层装饰景：进场和视差
   _applyDeco() {
     const d = this.decoP ?? 1, gl = this.garP ?? 1, tx = this.tx || 0, ty = this.ty || 0;
-    this.decoB.style.opacity = clamp(d * 1.4); this.decoB.style.transform = `translate(${-tx * 7}px, ${(1 - d) * 46 - ty * 4}px)`;
+    this.decoB.style.opacity = clamp(d * 1.4); this.decoB.style.transform = `translateY(${(1 - d) * 46}px)`;
     const e = gl <= 0 ? 0 : ease.outBack(clamp(gl), 1.1);
-    this.decoT.style.opacity = clamp(gl * 3); this.decoT.style.transform = `translate(${tx * 12}px, ${(e - 1) * 170 + ty * 6}px) rotate(${Math.sin(gl * 9) * (1 - clamp(gl)) * 2.2}deg)`;
+    this.decoT.style.opacity = clamp(gl * 3); this.decoT.style.transform = `translateY(${(e - 1) * 170}px) rotate(${Math.sin(gl * 9) * (1 - clamp(gl)) * 2.2}deg)`;
   }
   // 一下子摆成长好的样子 / 清空
   setAll(v) { this.lit = v; this.snowA = v; this.decoP = v; this.garP = v; this._applyDeco(); this._nameP(v); this.setGrowth(v); }
@@ -342,7 +345,7 @@ export class Card {
 
   _applyTilt() {
     const flat = Math.abs(this.tx) < 0.004 && Math.abs(this.ty) < 0.004 && !this.flipY;
-    this.c3d.style.transform = flat ? 'none' : `rotateX(${-this.ty * 5}deg) rotateY(${this.tx * 7 + (this.flipY || 0)}deg)`;
+    this.c3d.style.transform = flat ? 'none' : `rotateX(${-this.ty * 2.4}deg) rotateY(${this.tx * 3.4 + (this.flipY || 0)}deg)`;
   }
 
   _frame(dt, t) {

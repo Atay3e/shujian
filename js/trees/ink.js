@@ -1,9 +1,8 @@
 // 素笺 · 墨线松枝：一棵钢笔淡彩的冷杉。主干往上长，枝一层层抽出来，松针最后冒出来。
 import { rng, clamp, lerp, ease, TAU } from '../core.js';
 
-const INK = '#1f3327';
-
-export function inkTree(seed) {
+export function inkTree(seed, o = {}) {
+  const INK = o.ink || '#1f3327';
   const r = rng(seed);
   const cx = 300, baseY = 672, topY = 176, H = baseY - topY;
   const P = {

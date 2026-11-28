@@ -1,7 +1,7 @@
 // 制作：选卡、写名字（树跟着换）、贴贴纸、写留言、盖火漆、定打开的日子、生成链接。
 import { tween, wait, ease, el, clamp, clock, rng } from './core.js';
 import { Stage } from './stage.js';
-import { THEMES, MSG_FONTS, themeById } from './themes.js';
+import { THEMES, MSG_FONTS, themeById, BULBS, DECOS } from './themes.js';
 import { DEFAULTS, seedOf } from './card.js';
 import { paperCanvas, papersReady, paperImage } from './paper.js';
 import { CATALOG, defOf, MAX_STICKERS } from './stickers.js';
@@ -11,8 +11,8 @@ import { makeLink, parseDate, fmtDate } from './share.js';
 import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
-const TABS = [['card', '贺卡'], ['stick', '贴纸'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
-export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false };
+const TABS = [['card', '贺卡'], ['deco', '装点'], ['stick', '贴纸'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
+export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false, ev: '', ln: '' };
 
 export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
 
@@ -29,7 +29,7 @@ export function startStudio(root, st) {
   applySeal(); env.setDate(parseDate(st.date));
 
   // —— 外壳 ——
-  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 05</i></span><button class="btn pri next" type="button"></button></div>`;
+  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 06</i></span><button class="btn pri next" type="button"></button></div>`;
   const tabsEl = panel.querySelector('.tabs'), panes = panel.querySelector('.panes');
   const tabBtn = {}, pane = {};
   TABS.forEach(([id, label], i) => {
@@ -103,8 +103,35 @@ export function startStudio(root, st) {
     card.play({ speed: 0.6, nameDur: 0.01, onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() }).then(() => card._nameP(1));
   }
 
+  // —— 装点：垂花、雪地、灯串、飘雪、名字字体，都可以单独换 ——
+  const chipRow = (box, opts, key, after) => {
+    const paint = () => { box.innerHTML = ''; for (const [v, label] of opts) { const c = el('button', 'chip', box); c.type = 'button'; c.textContent = label; c.classList.toggle('on', (st[key] || '') === v); c.onclick = () => { st[key] = v; card.data[key] = v; after && after(); paint(); save(); audio.unlock(); audio.sfx('tick'); }; } };
+    paint(); return paint;
+  };
+  pane.deco.innerHTML = `
+    <div class="field"><label>垂花</label><div class="chips" id="d-gt"></div></div>
+    <div class="field"><label>雪地</label><div class="chips" id="d-gb"></div></div>
+    <div class="field"><label>灯串</label><div class="chips" id="d-bulb"></div></div>
+    <div class="field"><label>飘雪</label><div class="chips" id="d-snow"></div></div>
+    <div class="field"><label>名字的字</label><div class="chips" id="d-nf"></div></div>`;
+  const own = [['', '原配']];
+  const reDeco = () => { card.applyTheme(); };
+  chipRow(pane.deco.querySelector('#d-gt'), own.concat(DECOS), 'gt', reDeco);
+  chipRow(pane.deco.querySelector('#d-gb'), own.concat(DECOS), 'gb', reDeco);
+  chipRow(pane.deco.querySelector('#d-bulb'), own.concat(Object.entries(BULBS).map(([k, b]) => [k, b.label])), 'bulb');
+  chipRow(pane.deco.querySelector('#d-snow'), [['', '飘'], ['off', '不飘']], 'snowfall');
+  chipRow(pane.deco.querySelector('#d-nf'), own.concat(Object.entries(MSG_FONTS).map(([k, f]) => [k, f.label])), 'nf', reDeco);
+
   // —— 02 贴纸 ——
-  pane.stick.innerHTML = `<div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
+  pane.stick.innerHTML = `<div class="field"><label>文字</label><div class="row"><input class="inp" id="s-text" maxlength="16" autocomplete="off" spellcheck="false"><button class="btn" id="s-add" type="button">贴上</button></div></div><div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
+  const openLayerAt = (x) => { const r = card.layers.left.getBoundingClientRect(); return x >= r.left && x <= r.right ? 'left' : 'in'; };
+  pane.stick.querySelector('#s-add').onclick = async () => {
+    const inp = pane.stick.querySelector('#s-text'), text = inp.value.trim(); if (!text) return; audio.unlock();
+    try { await document.fonts.load('64px "Pinyon Script", "Ma Shan Zheng", "LXGW WenKai"', text); } catch (e) { /* 用后备字体 */ }
+    if (stage.inEnv) await go('stick');
+    const layer = card.open > 0.5 ? 'in' : 'cover';
+    place(defOf('x:' + text), layer, 300, layer === 'cover' ? 130 : 560); inp.value = '';
+  };
   const tray = pane.stick.querySelector('.tray');
   function refreshCount() { const n = pane.stick.querySelector('#s-count'); if (n) n.textContent = `${stk.items.length} / ${MAX_STICKERS}`; }
   for (const def of CATALOG) {
@@ -122,7 +149,7 @@ export function startStudio(root, st) {
       };
       const up = (ev) => {
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-        const layer = card.open > 0.5 ? 'in' : 'cover';
+        const layer = card.open > 0.5 ? (ghost ? openLayerAt(ev.clientX) : 'in') : 'cover';
         if (ghost) {
           ghost.remove();
           const r = card.layers[layer].getBoundingClientRect();
@@ -167,6 +194,8 @@ export function startStudio(root, st) {
     <div class="field"><label>火漆</label><div class="chips" id="k-color"></div></div>
     <div class="field"><label>印记</label><div class="chips" id="k-motif"></div></div>
     <div class="field"><button class="btn red wide" id="k-stamp" type="button">盖章</button></div>
+    <div class="field"><label>信封</label><div class="chips" id="k-env"></div></div>
+    <div class="field"><label>内衬</label><div class="chips" id="k-liner"></div></div>
     <div class="field"><label>哪天打开</label><div class="chips" id="k-date"></div></div>
     <div class="field"><label>八音盒</label><div class="chips" id="k-music"></div></div>`;
   const colorEl = pane.seal.querySelector('#k-color'), motifEl = pane.seal.querySelector('#k-motif'), dateEl = pane.seal.querySelector('#k-date'), musicEl = pane.seal.querySelector('#k-music');
@@ -177,6 +206,9 @@ export function startStudio(root, st) {
     motifChips = Object.keys(SEAL_MOTIFS).map((id) => { const c = el('button', 'chip ico', motifEl); c.type = 'button'; c.title = SEAL_MOTIFS[id]; const cv = sealCanvas(42, { color: sealColor(), motif: id, letter: (st.from || st.to || '福').trim().slice(0, 1) }); c.appendChild(cv); c.classList.toggle('on', id === st.motif); c.onclick = () => { st.motif = id; applySeal(); paintSealChips(); save(); }; return c; });
   }
   paintSealChips();
+  const reEnv = () => { stage.applyTheme(); applySeal(); env.setDate(parseDate(st.date)); };
+  chipRow(pane.seal.querySelector('#k-env'), [['', '原配'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']], 'ev', reEnv);
+  chipRow(pane.seal.querySelector('#k-liner'), [['', '原配'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']], 'ln', reEnv);
   const stampBtn = pane.seal.querySelector('#k-stamp');
   const paintStamp = () => { stampBtn.textContent = st.stamped ? '重盖' : '盖章'; env.sealBox.classList.toggle('pulse', false); };
   async function stamp() {
@@ -268,13 +300,14 @@ export function startStudio(root, st) {
     if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }
     else if (!wantEnv && stage.inEnv) { audio.music.stop(); await stage.release(); }
     if (id === 'letter') await stage.openCard();
-    else if (id === 'card') await stage.closeCard();
+    else if (id === 'card' || id === 'deco') await stage.closeCard();
     if (id === 'send') { if (!st.stamped) await stamp(); await refreshLink(); }
     if (id === 'letter') paintFont();
     paintFlip(); refreshCount(); busy = false;
     if (pendingTab && pendingTab !== cur) go(pendingTab);
   }
 
+  stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
   papersReady(THEMES.flatMap((t) => [t.paper.img, t.deco + '-bottom.webp', t.deco + '-top.webp'])).then(paintThumbs);

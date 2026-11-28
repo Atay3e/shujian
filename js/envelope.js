@@ -68,8 +68,8 @@ export class Envelope {
     line(0, 0.5, cx, v + 0.5, 'rgba(255,255,255,.65)', 1.2); line(EW, 0.5, cx, v + 0.5, 'rgba(255,255,255,.65)', 1.2);
   }
 
-  setTheme(theme) {
-    this.theme = theme;
+  setTheme(theme, paperOf = theme, linerOf = theme) {
+    this.theme = theme; theme = { id: paperOf.id, env: paperOf.env, liner: linerOf.liner }; this.look = theme;
     const url = `url(${paperURL({ ...theme.env, w: EW, h: EH })})`;
     this.pocket.style.backgroundColor = this.flapOut.style.backgroundColor = theme.env.base;
     this.pocket.style.backgroundImage = url; this.flapOut.style.backgroundImage = `linear-gradient(180deg, rgba(255,255,255,.1), rgba(60,40,20,.06)), ${url}`;
@@ -87,7 +87,7 @@ export class Envelope {
   drawPostmark() {
     const g = this.pmG, d = this.date || new Date();
     g.clearRect(0, 0, 170, 170); g.save(); g.translate(85, 85);
-    const col = this.theme.env.dark ? (this.theme.id === 'foil' ? '#e2c273' : '#fdfaf1') : this.theme.id === 'type' || this.theme.id === 'ink' ? '#1d5a40' : '#a02a34';
+    const L = this.look || this.theme; const col = L.env.dark ? (L.id === 'foil' ? '#e2c273' : '#fdfaf1') : L.id === 'type' || L.id === 'ink' ? '#1d5a40' : '#a02a34';
     g.strokeStyle = col; g.fillStyle = col; g.globalAlpha = 0.72;
     g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 62, 0, TAU); g.stroke();
     g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 56, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, 37, 0, TAU); g.stroke();

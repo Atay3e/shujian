@@ -40,7 +40,21 @@ for (const [id, label, a, b, kind] of [['t-red', '红条胶带', '#b3312a', '#f6
     g.restore();
   });
 }
-export const defOf = (id) => CATALOG.find((c) => c.id === id);
+// 文字贴纸：id 是 'x:' 加上字
+const textDefs = new Map();
+function textDef(id) {
+  const text = [...id.slice(2)].slice(0, 16).join('') || '圣诞快乐';
+  const font = '64px "Pinyon Script", "Ma Shan Zheng", "LXGW WenKai", "Kaiti SC", serif';
+  const m = document.createElement('canvas').getContext('2d'); m.font = font;
+  const w = Math.ceil(m.measureText(text).width) + 48, h = 112;
+  const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); g.scale(2, 2);
+  g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.strokeStyle = '#fdfbf6'; g.lineWidth = 14; g.strokeText(text, 24, h / 2 + 2);
+  g.fillStyle = '#a4262b'; g.fillText(text, 24, h / 2 + 2);
+  const d = textDefs.get(id) || { id, label: text, hang: false, code: true, text: true };
+  d.w = w; d.h = h; d.src = c.toDataURL(); textDefs.set(id, d); return d;
+}
+export const defOf = (id) => CATALOG.find((c) => c.id === id) || (String(id).startsWith('x:') ? textDefs.get(id) || textDef(id) : undefined);
 export const MAX_STICKERS = 30;
 
 export class Stickers {
@@ -52,7 +66,11 @@ export class Stickers {
   destroy() { this._off(); this.clear(); }
   clear() { for (const it of this.items) it.el.remove(); this.items = []; this.sel = null; }
 
-  load(list) { this.clear(); for (const d of list || []) this._make({ ...d }, false); }
+  load(list) {
+    this.clear(); for (const d of list || []) this._make({ ...d }, false);
+    const texts = this.items.filter((it) => it.def.text);   // 字体到了以后把文字贴纸重画一遍
+    if (texts.length && document.fonts) document.fonts.load('64px "Pinyon Script", "Ma Shan Zheng", "LXGW WenKai"', texts.map((t) => t.def.label).join('')).then(() => { for (const it of texts) { textDef(it.d.i); it.body.querySelector('img').src = it.def.src; } }).catch(() => {});
+  }
   serialize() { return this.items.map((it) => ({ i: it.d.i, l: it.d.l, x: Math.round(it.d.x), y: Math.round(it.d.y), s: +it.d.s.toFixed(2), r: Math.round(it.d.r), h: it.d.h })); }
 
   add(id, layer, x, y, o = {}) {
@@ -65,7 +83,7 @@ export class Stickers {
   }
   _make(d, pop) {
     const def = defOf(d.i); if (!def) return null;
-    const k = BASE / Math.max(def.w, def.h);
+    const k = (def.text ? 150 : BASE) / Math.max(def.w, def.h);
     const it = { d, def, bw: def.w * k, bh: def.h * k, spring: new Spring(0, 34, 2.4) };
     const root = (it.el = el('div', 'stk'));
     it.swing = el('div', 'stk-swing', root);

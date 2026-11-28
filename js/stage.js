@@ -1,6 +1,7 @@
 // 舞台：桌面、卡片、信封摆在哪、多大、怎么倾斜；装进信封和拆开的两段动画。
 import { clock, tween, wait, ease, clamp, lerp, el, Spring } from './core.js';
 import { Card, CARD_W, CARD_H } from './card.js';
+import { themeById } from './themes.js';
 import { Envelope, EW, EH, FLAP_H } from './envelope.js';
 import { Stickers } from './stickers.js';
 import { audio } from './audio.js';
@@ -32,14 +33,41 @@ export class Stage {
     window.addEventListener('resize', () => this.fit(false));
     this._off = clock.onFrame((dt, t) => this._frame(dt, t));
     this.fit(false);
+    this._bindFlip();
+  }
+
+  // 按住卡片左右拖：封面跟着手翻
+  setOpenProgress(o) {
+    this.card.setOpen(o);
+    const a = this.target('closed'), b = this.target('open'), v = this.v;
+    v.scale = lerp(a.scale, b.scale, o); v.shift = lerp(a.shift, b.shift, o); v.cx = lerp(a.cx, b.cx, o); v.cy = lerp(a.cy, b.cy, o); this._apply();
+  }
+  _bindFlip() {
+    let d = null;
+    this.card.el.addEventListener('pointerdown', (e) => { if (this.inEnv || this.noFlip || this._busy || this.card.growth < 1) return; d = { x: e.clientX, o: this.card.open, moved: false, id: e.pointerId }; });
+    window.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const dx = e.clientX - d.x;
+      if (!d.moved) { if (Math.abs(dx) < 10) return; d.moved = true; this._fitTw && this._fitTw.cancel(); this.card._openTw && this.card._openTw.cancel(); this.stk.select(null); audio.sfx('paper', { gain: 0.07 }); }
+      this.setOpenProgress(clamp(d.o - dx / (CARD_W * this.v.scale * 1.15)));
+    });
+    const up = (e) => {
+      if (!d || e.pointerId !== d.id) return; const dd = d; d = null; if (!dd.moved) return;
+      this.swallowClick = true; setTimeout(() => { this.swallowClick = false; }, 60);
+      const from = this.card.open, to = from > (dd.o < 0.5 ? 0.22 : 0.78) ? 1 : 0;
+      this._busy = true;
+      tween(0.25 + 0.5 * Math.abs(to - from), (t) => this.setOpenProgress(lerp(from, to, t)), { ease: ease.outCubic }).then(() => { this.pose = to ? 'open' : 'closed'; this._busy = false; this.onFlip && this.onFlip(to); });
+    };
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }
 
   applyTheme() {
     const th = this.card.theme;
     this.root.style.setProperty('--table-a', th.table[0]); this.root.style.setProperty('--table-b', th.table[1]);
     this.root.dataset.theme = th.id;
-    this.env.setTheme(th);
-    this.env.setName(this.card.data.to);
+    const d = this.card.data;
+    this.env.setTheme(th, themeById(d.ev || th.id), themeById(d.ln || th.id));
+    this.env.setName(d.to);
   }
   setInset(inset) { this.inset = { ...this.inset, ...inset }; this.fit(true); }
 
@@ -81,7 +109,7 @@ export class Stage {
     // 倾斜：鼠标在动就跟鼠标；没人动就自己慢慢晃，让烫金一直有光在走
     let tx, ty;
     const idle = t - this._lastMove > 2.2;
-    if (idle) { tx = Math.sin(t * 0.55) * 0.22; ty = Math.cos(t * 0.4) * 0.12; }
+    if (idle) { tx = 0; ty = 0; }
     else { const r = this.root.getBoundingClientRect(); tx = clamp(((this._ptr[0] - r.left - this.v.cx) / (r.width * 0.5)), -1, 1); ty = clamp(((this._ptr[1] - r.top - this.v.cy) / (r.height * 0.5)), -1, 1); }
     // 选中或拖着贴纸时把卡片放平：带着三维倾斜时，浏览器点不准贴纸外沿的把手
     const flat = this.inEnv || !!this.stk.sel || !!this.stk._drag;
