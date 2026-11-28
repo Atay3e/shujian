@@ -324,3 +324,18 @@ textarea.inp:focus { box-shadow: 0 0 0 3px rgba(28,58,44,.08); }
   .tiles.envs { grid-template-columns: repeat(6, 1fr); }
 }
 .tiles.strips[data-n="4"] { grid-template-columns: repeat(4, 1fr); gap: 16px 9px; }
+
+/* 站姿小样：一棵小三角树，歪向三种 */
+.sample.lean { display: grid; place-items: end center; background: rgba(255,253,247,.8); box-shadow: 0 0 0 1px var(--line) inset, 0 8px 12px -10px rgba(40,25,10,.5); }
+.sample.lean i { width: 46%; height: 62%; margin-bottom: 16%; background: var(--forest); clip-path: polygon(50% 0, 100% 84%, 58% 84%, 58% 100%, 42% 100%, 42% 84%, 0 84%); transform-origin: 50% 100%; }
+.sample.lean.l i { transform: skewX(9deg); } .sample.lean.r i { transform: skewX(-9deg); }
+/* 名字 → 数字 → 长相 */
+.why { margin-top: 16px; padding: 13px 15px 12px; border-left: 2px solid var(--gold-2); background: rgba(255,253,247,.6); border-radius: 0 3px 3px 0; transition: opacity .3s; }
+.why.off { display: none; }
+.why .seq { display: flex; align-items: center; gap: 10px; font-family: "Noto Serif SC", "Songti SC", serif; color: var(--forest); }
+.why .seq b { font-size: 15px; font-weight: 700; letter-spacing: .04em; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.why .seq svg { width: 18px; height: 9px; color: var(--gold); flex: none; }
+.why .seq em { font-family: var(--serif); font-style: normal; font-size: 16px; letter-spacing: .08em; color: var(--gold); font-variant-numeric: tabular-nums; }
+.why .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.why .tags span { padding: 3px 9px 4px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,253,247,.9); font-family: "Noto Serif SC", "Songti SC", serif; font-size: 12px; letter-spacing: .06em; color: var(--forest); }
+.why p { margin: 11px 0 0; font-family: "Noto Serif SC", "Songti SC", serif; font-size: 12.5px; line-height: 1.85; letter-spacing: .03em; color: #7d7562; }

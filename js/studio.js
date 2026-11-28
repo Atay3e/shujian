@@ -51,7 +51,7 @@ export function startStudio(root, st) {
   // —— 01 贺卡 ——
   pane.card.innerHTML = `
     <div class="field"><label>模板</label><div class="themes"></div></div>
-    <div class="field"><label>收信人</label><div class="row"><input class="inp" id="f-to" maxlength="14" autocomplete="off" spellcheck="false"><button class="btn" id="f-roll" type="button">换一棵</button></div></div>
+    <div class="field"><label>收信人</label><div class="row"><input class="inp" id="f-to" maxlength="14" autocomplete="off" spellcheck="false"><button class="btn" id="f-roll" type="button">换一棵</button></div><div class="why" id="f-why"></div></div>
     <div class="field"><label>封面小字</label><input class="inp" id="f-title" maxlength="28" autocomplete="off" spellcheck="false"></div>`;
   const themesEl = pane.card.querySelector('.themes'), thumbs = {};
   for (const th of THEMES) {
@@ -74,6 +74,15 @@ export function startStudio(root, st) {
       b.classList.toggle('on', th.id === st.theme);
     }
   }
+  // 名字怎么变成树的：名字 → 一串数字 → 这棵树的长相。跟着现在这棵树实时写
+  const whyEl = pane.card.querySelector('#f-why');
+  function paintWhy() {
+    const n = (st.to || '').trim(); whyEl.classList.toggle('off', !n); if (!n) return;
+    const no = card.seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
+    whyEl.innerHTML = '<div class="seq"><b></b><svg viewBox="0 0 16 8" aria-hidden="true"><path d="M0 4h13M10 1l3.5 3L10 7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg><em></em></div><div class="tags"></div><p>名字会换算成一串数字，树的高矮、胖瘦、歪向、挂件和灯的圈数都照这串数字来。同一个名字，长出来的永远是同一棵。</p>';
+    whyEl.querySelector('b').textContent = st.duo && (st.from || '').trim() ? `${n}＆${st.from.trim()}` : n; whyEl.querySelector('em').textContent = 'No. ' + no;
+    const tags = whyEl.querySelector('.tags'); for (const t of card.traits || []) el('span', '', tags).textContent = t;
+  }
   const fTo = pane.card.querySelector('#f-to'), fTitle = pane.card.querySelector('#f-title');
   fTo.value = st.to; fTitle.value = st.title;
   let regrowTok = 0, typeT = null;
@@ -82,10 +91,10 @@ export function startStudio(root, st) {
     await card.ungrow(0.28);
     if (tok !== regrowTok) return;
     change && change();
-    card.data.to = st.to; card.data.v = st.v;
+    card.data.to = st.to; card.data.v = st.v; card.data.sk = st.sk || '';
     card.setText(); card.buildTree(); env.setName(st.to); applySeal();
     await card.play({ speed: 0.6, nameDur: 0.5, onName: () => audio.sfx('write', { dur: 0.5 }), onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() });
-    if (tok === regrowTok) { paintThumbs(); rp.forEach((f) => f()); }
+    if (tok === regrowTok) { paintThumbs(); rp.forEach((f) => f()); paintWhy(); }
   }
   fTo.addEventListener('input', () => { st.to = fTo.value; save(); clearTimeout(typeT); typeT = setTimeout(() => regrow(), 380); });
   fTitle.addEventListener('input', () => { st.title = fTitle.value; card.data.title = st.title; card.setText(); save(); });
@@ -113,6 +122,7 @@ export function startStudio(root, st) {
   pane.deco.innerHTML = `
     <div class="field"><button class="btn wide dice" id="d-rand" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg>随机搭配</button></div>
     <div class="field"><label>树</label><div id="d-tr"></div></div>
+    <div class="field"><label>站姿</label><div id="d-sk"></div></div>
     <div class="field"><label>底色</label><div id="d-pc"></div></div>
     <div class="field"><label>垂花</label><div id="d-gt"></div></div>
     <div class="field"><label>雪地</label><div id="d-gb"></div></div>
@@ -146,6 +156,8 @@ export function startStudio(root, st) {
     const c = el('canvas', '', sm); c.width = 150; c.height = 210;
     try { const tree = t.make(seedOf(st), (st.to || '').trim(), isDark(), '#1f3327'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 }); c.getContext('2d').drawImage(off, 55, 120, 490, 686, 0, 0, 150, 210); } catch (e) { /* 小样画不出来不影响选 */ }
   } })), 'tr', () => regrow(), treeOf));
+  // 站姿：往左歪、站直、往右歪。没选过就是名字定的那一种
+  rp.push(tileRow(pane.deco.querySelector('#d-sk'), 'dots', () => [['l', '往左'], ['c', '站直'], ['r', '往右']].map(([v, label]) => ({ v, label, sample: (sm) => { sm.classList.add('lean', v); el('i', '', sm); } })), 'sk', () => regrow(), () => st.sk || (card.gene ? card.gene.lean : 'c')));
   // 底色：纸样。第一块是模板自己的纸
   const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${card.theme.paper.img})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
   // 垂花、雪地：直接看图选。白色的两款只在深色纸上有
@@ -165,8 +177,8 @@ export function startStudio(root, st) {
   const rnd = (a) => a[Math.floor(Math.random() * a.length)];
   pane.deco.querySelector('#d-rand').onclick = () => {
     const dk = isDark();
-    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']) });
-    for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf']) card.data[k] = st[k];
+    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']), sk: rnd(['l', 'c', 'r']) });
+    for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf', 'sk']) card.data[k] = st[k];
     card.applyTheme(); rp.forEach((f) => f()); save(); audio.unlock(); audio.sfx('paper'); regrow();
   };
 
@@ -425,7 +437,7 @@ export function startStudio(root, st) {
   const startMusic = () => { window.removeEventListener('pointerdown', startMusic, true); audio.unlock(); audio.music.play(st.music || 'winter', 0.75); };
   window.addEventListener('pointerdown', startMusic, true);
   stage.onFlip = () => paintFlip();
-  paintThumbs(); paintFont(); refreshCount(); paintStamp();
+  paintThumbs(); paintFont(); refreshCount(); paintStamp(); paintWhy();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
   papersReady(THEMES.flatMap((t) => [t.paper.img, t.deco + '-bottom.webp', t.deco + '-top.webp'])).then(paintThumbs);
   layout();

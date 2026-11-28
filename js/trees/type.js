@@ -7,7 +7,7 @@ const F_LAT = '"Playfair Display", "Noto Serif SC", serif';
 export function typeTree(seed, name, o = {}) {
   const GREEN = o.dark ? '#f4ecd8' : '#1d5a40', RED = o.dark ? '#e9c46a' : '#c2382a';
   const r0 = rng(seed);
-  const cx = 300, baseY = 600, topY = 188, H = baseY - topY;
+  const cx = 300, baseY = 626, topY = 188, H = baseY - topY;
   let chars = [...String(name || '').replace(/\s+/g, '')];
   if (!chars.length) chars = ['圣', '诞', '快', '乐'];
   const cjk = chars.some((c) => isCJK(c));
@@ -77,7 +77,7 @@ export function typeTree(seed, name, o = {}) {
     specks = Array.from({ length: 1500 }, () => [rs.range(60, 540), rs.range(150, 720), rs.range(0.3, 1.1), rs.range(0.25, 0.9)]);
   }
 
-  function draw(g, t) {
+  function draw(g, t, env = {}) {
     if (!glyphs) layout(g);
     g.clearRect(0, 0, 600, 840);
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
@@ -106,12 +106,16 @@ export function typeTree(seed, name, o = {}) {
       g.fillStyle = GREEN; const w = ru.w * ease.outCubic(p) * 0.94;
       g.fillRect(cx - w / 2, ru.y, w, 1); if (ru.double) g.fillRect(cx - w / 2, ru.y + 2.6, w, 0.6);
     }
-    // 树干和底线
-    const pt = clamp((t - 0.8) / 0.1);
+    // 树干：也是用名字排的，窄窄的一行一行摞下去，一直摞到地面；最下面一道线就是地
+    const pt = clamp((t - 0.8) / 0.14);
     if (pt > 0) {
-      g.globalAlpha = pt; g.fillStyle = GREEN; g.fillRect(cx - 9, trunkY, 18, 26 * ease.outCubic(pt));
-      g.fillStyle = RED; const w = 150 * ease.outCubic(pt); g.fillRect(cx - w / 2, trunkY + 30, w, 1.6);
-      g.globalAlpha = 1;
+      const e = ease.outCubic(pt), top = trunkY - 3, gy = Math.max(top + 24, env.ground != null ? env.ground + 8 : top + 36);
+      const fs = 12.5, n = Math.max(2, Math.round((gy - top) / fs)), lh = (gy - top) / n, word = chars.slice(0, cjk ? 2 : 4).join('');
+      g.save(); g.font = `900 ${fs}px ${cjk ? F_CJK : F_LAT}`; g.textAlign = 'center'; g.fillStyle = GREEN;
+      const k = Math.min(1.7, 34 / Math.max(1, g.measureText(word).width));
+      for (let i = 0; i < n; i++) { const p = clamp(e * n - i); if (p <= 0) break; g.globalAlpha = p; g.save(); g.translate(cx, top + lh * (i + 1) - lh * 0.12); g.scale(k, (lh / fs) * 1.08); g.fillText(word, 0, 0); g.restore(); }
+      g.globalAlpha = pt; g.fillStyle = RED; const w = 150 * e; g.fillRect(cx - w / 2, gy + 1, w, 1.6);
+      g.restore(); g.textAlign = 'left'; g.globalAlpha = 1;
     }
     // 油墨没吃满的小白点
     g.save(); g.globalCompositeOperation = 'destination-out';

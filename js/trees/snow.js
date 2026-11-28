@@ -80,22 +80,27 @@ export function snowTree(seed, o = {}) {
     const time = env.time || 0;
     g.clearRect(0, 0, 600, 840);
     g.strokeStyle = WHITE; g.fillStyle = WHITE;
-    // 树干和树脚下的雪堆：实心的，和雪花一个颜色；树干上刻三道木纹
-    const pt = clamp(t / 0.1);
+    // 树干：一根细干从雪花堆里伸下来，越往上越淡，一直落到地面；没有雪地装饰时，脚下自己堆一小堆雪
+    const pt = clamp(t / 0.12);
     if (pt > 0) {
-      const e = ease.outCubic ? ease.outCubic(pt) : pt, ty = baseY + 2, th = 46 * e;
-      g.globalAlpha = 1;
-      g.beginPath(); g.moveTo(cx - 9, ty); g.lineTo(cx + 9, ty); g.quadraticCurveTo(cx + 10, ty + th * 0.6, cx + 15, ty + th); g.lineTo(cx - 15, ty + th); g.quadraticCurveTo(cx - 10, ty + th * 0.6, cx - 9, ty); g.closePath(); g.fill();
-      g.save(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = 1.5; g.lineCap = 'round'; g.globalAlpha = 0.75;
-      for (const [x0, y0, len] of [[-3.5, 8, 15], [2.5, 4, 11], [5.5, 20, 13]]) { if (y0 + len > th) continue; g.beginPath(); g.moveTo(cx + x0, ty + y0); g.quadraticCurveTo(cx + x0 + 1.2, ty + y0 + len / 2, cx + x0 - 0.4, ty + y0 + len); g.stroke(); }
-      g.restore();
-      // 雪堆：三个圆弧叠成一小堆，盖住树干的脚
-      const my = baseY + 46, w = 118 * e;
-      g.globalAlpha = e; g.beginPath(); g.moveTo(cx - w, my + 9);
-      g.bezierCurveTo(cx - w * 0.78, my - 9, cx - w * 0.36, my - 13, cx - w * 0.16, my - 5);
-      g.bezierCurveTo(cx - w * 0.04, my - 14, cx + w * 0.3, my - 17, cx + w * 0.46, my - 6);
-      g.bezierCurveTo(cx + w * 0.66, my - 11, cx + w * 0.9, my - 3, cx + w, my + 9);
-      g.closePath(); g.fill();
+      const e = ease.outCubic(pt), gy = env.ground != null ? env.ground + 10 : baseY + 40, y0 = baseY - H * 0.4, y1 = y0 + (gy - y0) * e;
+      const grd = g.createLinearGradient(0, y0, 0, gy); grd.addColorStop(0, WHITE + '00'); grd.addColorStop(0.5, WHITE + '99'); grd.addColorStop(0.82, WHITE + 'ff');
+      g.globalAlpha = 1; g.fillStyle = grd;
+      g.beginPath(); g.moveTo(cx - 1, y0); g.lineTo(cx + 1, y0); g.quadraticCurveTo(cx + 3.5, baseY - 30, cx + 6.5, y1 - 8); g.quadraticCurveTo(cx + 8, y1 - 2, cx + 13, y1);
+      g.lineTo(cx - 13, y1); g.quadraticCurveTo(cx - 8, y1 - 2, cx - 6.5, y1 - 8); g.quadraticCurveTo(cx - 3.5, baseY - 30, cx - 1, y0); g.closePath(); g.fill();
+      // 几根小枝，把最下面几片雪花和树干连起来
+      g.strokeStyle = WHITE; g.lineCap = 'round'; g.lineWidth = 1.5;
+      for (const [yy, dx, dy, al] of [[baseY - 96, 26, -16, 0.5], [baseY - 96, -24, -14, 0.5], [baseY - 52, 34, -15, 0.8], [baseY - 52, -36, -17, 0.8], [baseY - 16, 30, -11, 1], [baseY - 16, -28, -10, 1]]) {
+        if (yy > y1) continue; g.globalAlpha = al * e; g.beginPath(); g.moveTo(cx, yy); g.quadraticCurveTo(cx + dx * 0.5, yy + 1, cx + dx, yy + dy); g.stroke();
+      }
+      if (env.ground == null) {
+        const my = gy, w = 112 * e, sg = g.createLinearGradient(0, my - 16, 0, my + 16); sg.addColorStop(0, WHITE + 'ff'); sg.addColorStop(0.55, WHITE + 'cc'); sg.addColorStop(1, WHITE + '00');
+        g.globalAlpha = e; g.fillStyle = sg; g.beginPath(); g.moveTo(cx - w, my + 16);
+        g.bezierCurveTo(cx - w * 0.7, my - 8, cx - w * 0.34, my - 14, cx - w * 0.12, my - 6);
+        g.bezierCurveTo(cx + w * 0.02, my - 15, cx + w * 0.34, my - 16, cx + w * 0.5, my - 6);
+        g.bezierCurveTo(cx + w * 0.7, my - 10, cx + w * 0.9, my, cx + w, my + 16); g.closePath(); g.fill();
+      }
+      g.globalAlpha = 1; g.fillStyle = WHITE;
     }
     for (const d of dots) {
       const p = clamp((t - d.t0) / 0.08); if (p <= 0) continue;

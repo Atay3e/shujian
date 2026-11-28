@@ -5,8 +5,10 @@ import { paperURL } from './paper.js';
 
 export const CARD_W = 600, CARD_H = 840;
 
+// 每款雪地装饰在卡片正中间的地面高度（量出来的）
+const GROUND = { ink: 678, foil: 663, cut: 647, type: 666, snow: 651 };
 export const DEFAULTS = {
-  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [], duo: '',
+  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [], duo: '', sk: '',
 };
 
 export const PENS = ['#fdfaf1', '#b3312a', '#1f5a41', '#d2a548', '#23312a'];
@@ -95,6 +97,7 @@ export class Card {
     this.capName.classList.toggle('foil', !!th.foil); this.capTitle.classList.toggle('foil', !!th.foil);
     const gb = d.gb || th.deco.split('/').pop(), gt = d.gt || th.deco.split('/').pop();
     if (gb !== 'none') this.decoB.src = `assets/deco/${gb}-bottom.webp`; if (gt !== 'none') this.decoT.src = `assets/deco/${gt}-top.webp`;
+    this.groundY = gb === 'none' ? null : GROUND[gb] ?? null;   // 雪地在卡片正中间的高度，树干要落到这儿
     this.decoB.style.display = gb === 'none' ? 'none' : ''; this.decoT.style.display = gt === 'none' ? 'none' : '';
     this._sprites = null; this._applyDeco();
     this._drawDecor();
@@ -151,12 +154,14 @@ export class Card {
     // —— 这棵树自己的基因，全部由种子决定：身形、歪不歪、挂什么、绕什么、有没有雪、墨色 ——
     const gr = rng(this.seed ^ 0x51ed27);
     const ge = (this.gene = {
-      sx: gr.range(0.7, 1.22), sy: gr.range(0.8, 1.08), turns: 4 + gr.int(0, 4), skew: gr.range(-0.075, 0.075),
+      sx: gr.range(0.7, 1.22), sy: gr.range(0.8, 1.08), turns: 4 + gr.int(0, 4), skew: gr.range(-0.075, 0.075),   // skew 先按名字抽一个数，下面归成三档
       orn: gr.pick(['ball', 'ball', 'star', 'heart', 'stripe', 'none']), ornN: gr.int(5, 13),
       pal: gr.pick([['#c8352e', '#d9a441'], ['#d9a441', '#f3e2b0'], ['#c8352e', '#fffaf0'], ['#9c2630', '#2e6046'], ['#e8b7a8', '#d9a441']]),
       gar: gr.pick(['none', 'ribbon', 'beads', 'none']), garC: gr.pick(['#c8352e', '#d9a441', '#fffaf0']), _s: gr.pick([0, 0, 1, 2]),
       ink: gr.pick(['#1f3327', '#1f3327', '#1d4038', '#3d4a20', '#2a2a2a', '#4a3024']),
     });
+    ge.lean = { l: 'l', c: 'c', r: 'r' }[this.data.sk] || (ge.skew < -0.025 ? 'l' : ge.skew > 0.025 ? 'r' : 'c');
+    ge.skew = { l: -0.062, c: 0, r: 0.062 }[ge.lean];
     // 挂什么要跟这棵树的画法搭：积雪小圆盘撤掉了（看着像飘着的盘子）；
     // 活字树、雪花树什么都不加（会挡字，雪花树自带红果）；纸雕树不绕东西、只挂纸色的；烫金树只用金色
     if (algo === 'type' || algo === 'snow') { ge.gar = 'none'; ge.orn = 'none'; }
@@ -197,7 +202,9 @@ export class Card {
     };
     const sx0 = sh.star ? sh.star.x : 300, sy0 = sh.star ? sh.star.y : sh.top - ({ foil: 8, cut: 6, type: 22, snow: 14 }[algo] || 12);   // 树顶那颗星的位置，跟着树一起歪、一起高矮
     this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew, star: { x: fx(sx0, sy0), y: fy(sy0) } }, relayout: raw.relayout && (() => raw.relayout()),
-      draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, env); g.restore(); extras(g, t); } };
+      draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, { ...env, ground: this.groundY == null ? null : B + (this.groundY - B) / ge.sy }); g.restore(); extras(g, t); } };
+    // 这棵树的「长相说明」，只给做卡的人在面板上看
+    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.88 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', { l: '往左歪', c: '站得直', r: '往右歪' }[ge.lean], { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], `灯绕 ${ge.turns} 圈`].filter(Boolean);
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }
