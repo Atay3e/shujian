@@ -427,3 +427,11 @@ textarea.inp:focus { box-shadow: 0 0 0 3px rgba(28,58,44,.08); }
 .pc-confetti { position: absolute; left: 50%; top: 50%; border-radius: 1.5px; pointer-events: none; animation: confetti 1.5s cubic-bezier(.15,.7,.3,1) both; }
 @keyframes confetti { from { transform: translate(-50%, -50%) rotate(0); opacity: 1; } 70% { opacity: 1; } to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 160px)) rotate(var(--rot)); opacity: 0; } }
 .tray.mini { grid-template-columns: repeat(5, 1fr); padding: 8px; } .tray.mini button.on { background: rgba(184,145,62,.2); box-shadow: 0 0 0 1.5px var(--gold) inset; }
+
+/* 收信那一侧的桌面：晚上屋里开着小灯的感觉。四周暗下来，中间一团暖光，边上几颗虚掉的小串灯慢慢明暗 */
+.viewer .stage .table { filter: saturate(1.08) sepia(.12); }
+.viewer .stage .table::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(56% 52% at 50% 46%, rgba(255,226,170,.28), rgba(255,226,170,0) 72%), radial-gradient(120% 100% at 50% 50%, rgba(46,20,6,.18) 30%, rgba(46,20,6,.74) 100%); }
+.viewer .stage .table::after { animation: bokeh 5.5s ease-in-out infinite alternate;
+  background: radial-gradient(circle 64px at 7% 12%, rgba(255,196,96,.85), rgba(255,196,96,0) 70%), radial-gradient(circle 40px at 17% 4%, rgba(255,220,150,.7), rgba(255,220,150,0) 70%), radial-gradient(circle 26px at 24% 13%, rgba(255,230,170,.5), rgba(255,230,170,0) 70%), radial-gradient(circle 54px at 93% 9%, rgba(255,186,90,.8), rgba(255,186,90,0) 70%), radial-gradient(circle 32px at 83% 17%, rgba(255,224,150,.6), rgba(255,224,150,0) 70%), radial-gradient(circle 58px at 4% 88%, rgba(255,190,100,.7), rgba(255,190,100,0) 70%), radial-gradient(circle 36px at 14% 96%, rgba(255,220,150,.55), rgba(255,220,150,0) 70%), radial-gradient(circle 62px at 96% 90%, rgba(255,180,86,.8), rgba(255,180,86,0) 70%), radial-gradient(circle 34px at 87% 79%, rgba(255,224,150,.55), rgba(255,224,150,0) 70%); }
+@keyframes bokeh { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .viewer .stage .table::after, .pc-bow.pulse svg { animation: none; } }
