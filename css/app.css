@@ -372,19 +372,20 @@ textarea.inp:focus { box-shadow: 0 0 0 3px rgba(28,58,44,.08); }
 .bx-lid { position: absolute; left: -8px; top: -8px; width: 496px; height: 496px; transform-style: preserve-3d; transform: translateZ(calc(152px + var(--lz, 0px))); }
 .lid-top, .lid-skirt { opacity: var(--lo, 1); }
 .lid-top { position: absolute; inset: 0; border-radius: 6px; transform-style: preserve-3d; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), inset 0 -12px 26px rgba(0,0,0,.2), inset 0 12px 20px rgba(255,255,255,.12); }
-.lid-top::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, rgba(255,255,255,.2), rgba(255,255,255,0) 42%, rgba(0,0,0,.16)), url(../assets/paper/neutral.webp) center / 320px; background-blend-mode: normal, multiply; mix-blend-mode: multiply; opacity: .9; pointer-events: none; }
-.lid-top::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22), inset 0 0 0 3px rgba(0,0,0,.06), inset 0 0 34px rgba(0,0,0,.2); pointer-events: none; }
+.lid-top::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: url(../assets/parcel/lid-shade.webp) center / 100% 100%; mix-blend-mode: hard-light; pointer-events: none; }
+.lid-top::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, rgba(255,255,255,.13), rgba(255,255,255,0) 45%, rgba(0,0,0,.1)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); pointer-events: none; }
 .lid-skirt { position: absolute; box-shadow: inset 0 0 30px rgba(0,0,0,.22); }
 .lid-skirt.s { left: 0; top: 450px; width: 496px; height: 46px; transform-origin: 50% 100%; transform: rotateX(90deg); }
 .lid-skirt.n { left: 0; top: 0; width: 496px; height: 46px; transform-origin: 50% 0; transform: rotateX(-90deg); }
 .lid-skirt.w { left: 0; top: 0; width: 46px; height: 496px; transform-origin: 0 50%; transform: rotateY(90deg); }
 .lid-skirt.e { left: 450px; top: 0; width: 46px; height: 496px; transform-origin: 100% 50%; transform: rotateY(-90deg); }
-.lid-rib { position: absolute; box-shadow: 0 4px 8px rgba(20,10,0,.4), 0 1px 1px rgba(20,10,0,.3); }
-.lid-rib::after, .rb::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.lid-rib.v::after { background: repeating-linear-gradient(0deg, rgba(0,0,0,.09) 0 1px, rgba(255,255,255,.05) 1px 3px); box-shadow: inset 3px 0 0 -1px rgba(255,255,255,.22), inset -3px 0 0 -1px rgba(0,0,0,.22), inset 7px 0 0 -6px rgba(0,0,0,.25), inset -7px 0 0 -6px rgba(0,0,0,.25); }
-.lid-rib.h::after { background: repeating-linear-gradient(90deg, rgba(0,0,0,.09) 0 1px, rgba(255,255,255,.05) 1px 3px); box-shadow: inset 0 3px 0 -1px rgba(255,255,255,.22), inset 0 -3px 0 -1px rgba(0,0,0,.22), inset 0 7px 0 -6px rgba(0,0,0,.25), inset 0 -7px 0 -6px rgba(0,0,0,.25); }
-.lid-rib.v { left: calc(50% - 27px); width: 54px; top: 0; bottom: 0; transform: scaleY(var(--rp, 1)); background: linear-gradient(90deg, var(--rib-d), var(--rib) 20%, var(--rib-l) 50%, var(--rib) 80%, var(--rib-d)); }
-.lid-rib.h { top: calc(50% - 27px); height: 54px; left: 0; right: 0; transform: scaleX(var(--rp, 1)); background: linear-gradient(180deg, var(--rib-d), var(--rib) 20%, var(--rib-l) 50%, var(--rib) 80%, var(--rib-d)); }
+.lid-rib { position: absolute; background-color: var(--rib); }
+.lid-rib::after { content: ''; position: absolute; inset: 0; mix-blend-mode: hard-light; pointer-events: none; }
+.lid-rib.v { left: calc(50% - 28.5px); width: 57px; top: 0; bottom: 0; transform: scaleY(var(--rp, 1)); }
+.lid-rib.v::after { background: url(../assets/parcel/rib-v.webp) center / 100% 100%; }
+.lid-rib.h { top: calc(50% - 28.5px); height: 57px; left: 0; right: 0; transform: scaleX(var(--rp, 1)); }
+.lid-rib.h::after { background: url(../assets/parcel/rib-h.webp) center / 100% 100%; }
+.rb::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
 .pc-bow { position: absolute; left: 50%; top: 50%; width: 316px; height: 242px; margin: -50px 0 0 -158px; transform-origin: 50% 20.5%; transform: translateZ(4px) scale(var(--bp, 1)); filter: drop-shadow(0 12px 9px rgba(30,15,5,.5)); pointer-events: none; }
 .bow-anchor { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translateZ(20px); }
 /* 斜着看的那张蝴蝶结：贴在屏幕上「结」所在的位置（见 parcel.js 的 _bowFly） */
