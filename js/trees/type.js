@@ -7,12 +7,12 @@ const F_LAT = '"Playfair Display", "Noto Serif SC", serif';
 
 export function typeTree(seed, name) {
   const r0 = rng(seed);
-  const cx = 300, baseY = 640, topY = 196, H = baseY - topY;
+  const cx = 300, baseY = 600, topY = 188, H = baseY - topY;
   let chars = [...String(name || '').replace(/\s+/g, '')];
   if (!chars.length) chars = ['圣', '诞', '快', '乐'];
   const cjk = chars.some((c) => isCJK(c));
   if (!cjk) chars = chars.map((c) => c.toUpperCase());
-  const wide = r0.range(170, 215);
+  const wide = r0.range(140, 172);
   const seedA = r0.int(1, 1e9);
   let glyphs = null, rules = null, hang = [], specks = null;
 
@@ -117,5 +117,5 @@ export function typeTree(seed, name) {
     for (const s of specks) { g.globalAlpha = s[3]; g.beginPath(); g.arc(s[0], s[1], s[2], 0, TAU); g.fill(); }
     g.restore();
   }
-  return { draw, hang, idle: false, tilt: false, grow: 3.0, relayout() { glyphs = null; } };
+  return { draw, hang, shape: { top: topY, base: baseY, wide, pow: 1 }, idle: false, tilt: false, grow: 3.0, relayout() { glyphs = null; } };
 }

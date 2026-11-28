@@ -3,7 +3,7 @@ import { tween, wait, ease, el, clamp, clock, rng } from './core.js';
 import { Stage } from './stage.js';
 import { THEMES, MSG_FONTS, themeById } from './themes.js';
 import { DEFAULTS, seedOf } from './card.js';
-import { paperCanvas, papersReady } from './paper.js';
+import { paperCanvas, papersReady, paperImage } from './paper.js';
 import { CATALOG, defOf, MAX_STICKERS } from './stickers.js';
 import { SEAL_COLORS, SEAL_MOTIFS, sealCanvas } from './seal.js';
 import { audio, TUNES } from './audio.js';
@@ -29,11 +29,11 @@ export function startStudio(root, st) {
   applySeal(); env.setDate(parseDate(st.date));
 
   // —— 外壳 ——
-  panel.innerHTML = `<div class="brand"><b>树笺</b><i>a tree for every name</i></div><nav class="tabs"></nav><div class="panes"></div>`;
+  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 05</i></span><button class="btn pri next" type="button"></button></div>`;
   const tabsEl = panel.querySelector('.tabs'), panes = panel.querySelector('.panes');
   const tabBtn = {}, pane = {};
   TABS.forEach(([id, label], i) => {
-    const b = (tabBtn[id] = el('button', '', tabsEl)); b.type = 'button'; b.innerHTML = `<em>0${i + 1}</em>${label}`; b.onclick = () => go(id);
+    const b = (tabBtn[id] = el('button', '', tabsEl)); b.type = 'button'; b.innerHTML = `<em>${i + 1}</em><span>${label}</span>`; b.onclick = () => go(id);
     pane[id] = el('section', 'pane', panes);
   });
   const tr = el('div', 'float tr', root);
@@ -66,7 +66,10 @@ export function startStudio(root, st) {
       g.drawImage(paperCanvas(th.paper), 0, 0, 200, 280);
       const tree = th.tree(seedOf(st), (st.to || '').trim());
       og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 });
+      const db = paperImage(th.deco + '-bottom.webp'), dt = paperImage(th.deco + '-top.webp');
+      if (db.complete && db.naturalWidth) { const h = (213 * db.naturalHeight) / db.naturalWidth; g.drawImage(db, -6.5, 240.7 - h, 213, h); }
       g.drawImage(off, 0, 0, 200, 280);
+      if (dt.complete && dt.naturalWidth) g.drawImage(dt, -6.5, -2.6, 213, (213 * dt.naturalHeight) / dt.naturalWidth);
       b.classList.toggle('on', th.id === st.theme);
     }
   }
@@ -80,12 +83,7 @@ export function startStudio(root, st) {
     change && change();
     card.data.to = st.to; card.data.v = st.v;
     card.setText(); card.buildTree(); env.setName(st.to); applySeal();
-    card._nameP(0); card.setGrowth(0);
-    audio.sfx('write', { dur: 0.5 });
-    await card.writeName(0.5);
-    if (tok !== regrowTok) return;
-    audio.growth(1.9);
-    await card.grow(1.9);
+    await card.play({ speed: 0.6, nameDur: 0.5, onName: () => audio.sfx('write', { dur: 0.5 }), onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() });
     if (tok === regrowTok) paintThumbs();
   }
   fTo.addEventListener('input', () => { st.to = fTo.value; save(); clearTimeout(typeT); typeT = setTimeout(() => regrow(), 380); });
@@ -97,12 +95,12 @@ export function startStudio(root, st) {
     audio.sfx('paper');
     await tween(0.24, (t) => { card.flipY = t * 90; card._applyTilt(); card.el.style.filter = `brightness(${1 - t * 0.25})`; }, { ease: ease.inCubic });
     card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips();
-    card.setGrowth(0); card._nameP(1);
+    card.setAll(0); card._nameP(1);
     paintThumbs();
     await tween(0.3, (t) => { card.flipY = -90 + t * 90; card._applyTilt(); card.el.style.filter = `brightness(${0.75 + t * 0.25})`; }, { ease: ease.outCubic });
     card.el.style.filter = ''; card.flipY = 0; card._applyTilt();
     busy = false;
-    audio.growth(2.0); card.grow(2.0);
+    card.play({ speed: 0.6, nameDur: 0.01, onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() }).then(() => card._nameP(1));
   }
 
   // —— 02 贴纸 ——
@@ -247,12 +245,16 @@ export function startStudio(root, st) {
 
   // —— 换页签：舞台跟着摆 ——
   let cur = null, busy = false;
+  const stepNo = panel.querySelector('.foot .step b'), nextBtn = panel.querySelector('.foot .next');
+  nextBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i < TABS.length - 1) go(TABS[i + 1][0]); else preview(); };
   flip.onclick = async () => { if (busy || stage.inEnv) return; busy = true; audio.unlock(); stk.select(null); if (card.open < 0.5) await stage.openCard(); else await stage.closeCard(); paintFlip(); busy = false; };
   const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'send' ? 'none' : ''; };
   async function go(id) {
     if (busy || id === cur) return; busy = true; audio.unlock();
     cur = id; st._tab = id;
-    for (const [k] of TABS) { tabBtn[k].classList.toggle('on', k === id); pane[k].classList.toggle('on', k === id); }
+    const idx = TABS.findIndex(([k]) => k === id);
+    TABS.forEach(([k], i) => { tabBtn[k].classList.toggle('on', k === id); tabBtn[k].classList.toggle('done', i < idx); pane[k].classList.toggle('on', k === id); });
+    stepNo.textContent = '0' + (idx + 1); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '预览';
     panes.scrollTop = 0; stk.select(null);
     stage.tiltAmt = id === 'stick' ? 0 : 0.75;
     layout(); paintFlip();
@@ -268,7 +270,7 @@ export function startStudio(root, st) {
 
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
-  papersReady(THEMES.map((t) => t.paper.img).filter(Boolean)).then(paintThumbs);
+  papersReady(THEMES.flatMap((t) => [t.paper.img, t.deco + '-bottom.webp', t.deco + '-top.webp'])).then(paintThumbs);
   layout();
   go(st._tab && tabBtn[st._tab] ? st._tab : 'card');
   return { stage, go, st };

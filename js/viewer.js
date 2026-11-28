@@ -21,7 +21,7 @@ export function startViewer(root, st, opt = {}) {
   const stage = new Stage(stageEl, st, { growth: 0, tilt: 1 });
   const { card, env, stk } = stage;
   stage.setInset({ b: 64, t: 10 });
-  card._nameP(0); card.setGrowth(0); stk.hideAll();
+  card.setAll(0); stk.hideAll();
   env.setSeal({ color: st.seal || card.theme.seal, motif: st.motif || 'tree', letter: (st.from || st.to || '').trim().slice(0, 1) });
   const openDate = parseDate(st.date);
   env.setDate(openDate);
@@ -69,13 +69,11 @@ export function startViewer(root, st, opt = {}) {
     if (opened) return; opened = true;
     await stage.release();
     await wait(0.25);
-    audio.sfx('write', { dur: 0.9 });
-    await card.writeName();
-    await wait(0.15);
-    audio.growth(card.tree.grow);
-    const g = card.grow();
-    if (st.music !== 'none') tween(0.01, () => {}, { delay: card.tree.grow * 0.55 }).then(() => audio.music.play(st.music || 'tree'));
-    await g;
+    await card.play({
+      onName: () => audio.sfx('write', { dur: 0.9 }),
+      onGrow: (d) => audio.growth(d),
+      onLight: () => { audio.lightUp(); if (st.music !== 'none') tween(0.01, () => {}, { delay: 1.2 }).then(() => audio.music.play(st.music || 'tree')); },
+    });
     await stk.reveal(0.11);
     await wait(0.5);
     peek();

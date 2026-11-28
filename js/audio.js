@@ -84,6 +84,11 @@ export const audio = {
     for (let i = 0; i < n; i++) { const at = dur * 0.86 * Math.pow(i / (n - 1), 0.85); setTimeoutClock(() => this.sfx('chime', { m: scale[i], gain: 0.07 + 0.05 * (i / n), decay: 1.2 }), at); }
     setTimeoutClock(() => this.sfx('sparkle'), dur * 0.9);
   },
+  // 灯从下往上点亮：一串越来越亮的小铃
+  lightUp() {
+    [79, 84, 88, 91, 96, 100, 103].forEach((m, i) => setTimeoutClock(() => this.sfx('chime', { m, gain: 0.05 + i * 0.012, decay: 1.6 }), i * 0.15));
+    setTimeoutClock(() => this.sfx('sparkle'), 1.15);
+  },
   music: {
     play(id) {
       this.stop(); const tune = TUNES[id]; if (!tune || !ctx) return;

@@ -108,5 +108,5 @@ export function snowTree(seed) {
     if (ps > 0) { g.globalAlpha = 1; g.save(); g.translate(top.x, top.y); drawFlake(g, top, ease.outBack(ps), time * 0.12); g.restore(); }
     g.globalAlpha = 1;
   }
-  return { draw, hang, idle: true, tilt: false, grow: 3.4 };
+  return { draw, hang, shape: { top: topY, base: baseY, wide, pow: 1 }, idle: true, tilt: false, grow: 3.4 };
 }

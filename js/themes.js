@@ -22,6 +22,7 @@ export const MSG_FONTS = {
 export const THEMES = [
   {
     id: 'ink', name: '素笺', tree: (seed) => inkTree(seed),
+    deco: 'assets/deco/ink', bulbs: ['#ffc45e', '#ff7a4d', '#ffe2a6'], glow: 'source-over', flake: ['rgba(255,255,255,.95)', 'rgba(110,120,125,.35)'], wire: 'rgba(31,51,39,.45)',
     paper: { img: 'assets/paper/ink.jpg',  base: '#f3ecdd', grain: 6, mottle: 4, relief: 24, fibers: 320, seed: 11 },
     inside: { img: 'assets/paper/inside.jpg',  base: '#f6f0e3', grain: 5, mottle: 3, relief: 20, fibers: 240, seed: 12 },
     ink: '#1f3327', sub: '#8b8674', accent: '#b3312a', msgInk: '#2a3a30',
@@ -36,6 +37,7 @@ export const THEMES = [
   },
   {
     id: 'foil', name: '烫金', tree: (seed) => foilTree(seed), foil: true,
+    deco: 'assets/deco/foil', bulbs: ['#fff2c4', '#ffd98a', '#fff7e0'], glow: 'lighter', flake: ['rgba(255,244,210,.85)', null], wire: 'rgba(226,194,115,.5)',
     paper: { img: 'assets/paper/foil.jpg',  base: '#1c3a2c', grain: 7, mottle: 3, relief: 30, fibers: 200, fiberLight: 'rgba(255,255,255,.06)', fiberDark: 'rgba(0,0,0,.16)', seed: 21 },
     inside: { img: 'assets/paper/inside.jpg',  base: '#f4eee2', grain: 5, mottle: 3, relief: 20, fibers: 240, seed: 22 },
     ink: '#e2c273', sub: '#b99d58', accent: '#e2c273', msgInk: '#23382c',
@@ -55,6 +57,7 @@ export const THEMES = [
   },
   {
     id: 'cut', name: '层叠', tree: (seed) => cutTree(seed),
+    deco: 'assets/deco/cut', bulbs: ['#ffe9a8', '#fff6dc', '#ffd27a'], glow: 'lighter', flake: ['rgba(255,255,255,.92)', null], wire: 'rgba(255,250,240,.5)',
     paper: { img: 'assets/paper/cut.jpg',  base: '#a4262b', grain: 7, mottle: 4, relief: 28, fibers: 220, fiberLight: 'rgba(255,255,255,.08)', fiberDark: 'rgba(40,0,0,.14)', seed: 31 },
     inside: { img: 'assets/paper/inside.jpg',  base: '#f7f1e6', grain: 5, mottle: 3, relief: 20, fibers: 240, seed: 32 },
     ink: '#fbf6ec', sub: '#f0cfc4', accent: '#f1d58a', msgInk: '#5a1c1e',
@@ -66,6 +69,7 @@ export const THEMES = [
   },
   {
     id: 'type', name: '活字', tree: (seed, name) => typeTree(seed, name), usesName: true,
+    deco: 'assets/deco/type', bulbs: ['#e2483a', '#2a7a58', '#f0b84a'], glow: 'source-over', flake: ['rgba(194,56,42,.5)', null], wire: 'rgba(29,90,64,.45)',
     paper: { img: 'assets/paper/type.jpg',  base: '#f2eee6', grain: 5, mottle: 3, relief: 18, fibers: 180, seed: 41 },
     inside: { img: 'assets/paper/inside.jpg',  base: '#f4f0e8', grain: 5, mottle: 3, relief: 18, fibers: 180, seed: 42 },
     ink: '#1d5a40', sub: '#c2382a', accent: '#c2382a', msgInk: '#1d3a2e',
@@ -84,6 +88,7 @@ export const THEMES = [
   },
   {
     id: 'snow', name: '初雪', tree: (seed) => snowTree(seed),
+    deco: 'assets/deco/snow', bulbs: ['#fff3d0', '#ffd98a', '#ff8f6b'], glow: 'lighter', flake: ['rgba(255,255,255,.95)', null], wire: 'rgba(253,250,241,.6)',
     paper: { img: 'assets/paper/snow.jpg',  base: '#b89a74', grain: 12, mottle: 5, relief: 34, fibers: 520, fiberLight: 'rgba(255,240,210,.2)', fiberDark: 'rgba(70,45,20,.2)', specks: 160, speckColor: 'rgba(70,45,20,.5)', seed: 51 },
     inside: { img: 'assets/paper/inside.jpg',  base: '#f3ede0', grain: 5, mottle: 3, relief: 20, fibers: 260, seed: 52 },
     ink: '#fdfaf1', sub: '#fdfaf1', accent: '#b9322b', msgInk: '#4a3a28',

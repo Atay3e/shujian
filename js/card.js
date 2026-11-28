@@ -26,6 +26,7 @@ export class Card {
     this.tx = 0; this.ty = 0;
     this.active = opt.active ?? true;
     this._dirty = true; this._acc = 0;
+    const full = (opt.growth ?? 1) > 0 ? 1 : 0; this.lit = full; this.snowA = full; this.decoP = full; this.garP = full;
     this._build();
     this.applyTheme();
     this._off = clock.onFrame((dt, t) => this._frame(dt, t));
@@ -50,8 +51,10 @@ export class Card {
     const front = (this.front = el('div', 'face front', leaf));
     this.frontPaper = el('div', 'paper', front);
     const [dc, dg] = hiCanvas(CARD_W, CARD_H, 2); dc.className = 'decor'; front.appendChild(dc); this.decorG = dg;
+    this.decoB = el('img', 'deco bottom', front); this.decoB.alt = ''; this.decoB.draggable = false;
     const [tc, tg] = hiCanvas(CARD_W, CARD_H, 2); tc.className = 'tree'; front.appendChild(tc); this.treeG = tg; this.treeC = tc;
     const [fc, fg] = hiCanvas(CARD_W, CARD_H, 1.5); fc.className = 'fx'; front.appendChild(fc); this.fxG = fg; this.sparks = [];
+    this.decoT = el('img', 'deco top', front); this.decoT.alt = ''; this.decoT.draggable = false;
     const cap = (this.cap = el('div', 'caption', front));
     this.capName = el('div', 'cap-name', cap);
     this.capTitle = el('div', 'cap-title', cap);
@@ -80,6 +83,9 @@ export class Card {
     s.setProperty('--name-font', th.nameFont); s.setProperty('--cap-font', th.capFont);
     this.capName.style.fontWeight = th.nameWeight; this.capName.style.fontStyle = th.nameItalic ? 'italic' : 'normal';
     this.capName.classList.toggle('foil', !!th.foil); this.capTitle.classList.toggle('foil', !!th.foil);
+    if (th.deco) { this.decoB.src = th.deco + '-bottom.webp'; this.decoT.src = th.deco + '-top.webp'; }
+    this.decoB.style.display = this.decoT.style.display = th.deco ? '' : 'none';
+    this._sprites = null; this._applyDeco();
     this._drawDecor();
     this.setText();
     this.buildTree();
@@ -128,7 +134,7 @@ export class Card {
     const th = this.theme;
     this.seed = seedOf(this.data);
     this.tree = th.tree(this.seed, (this.data.to || '').trim());
-    this._dirty = true; this.drawEmblem();
+    this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }
 
@@ -173,7 +179,8 @@ export class Card {
   ungrow(dur = 0.4) {
     this._growTw && this._growTw.cancel();
     const from = this.growth;
-    this._growTw = tween(dur, (v) => this.setGrowth(from * (1 - v)), { ease: ease.inCubic });
+    this.cancelPlay(); const l0 = this.lit || 0, g0 = this.garP ?? 1, s0 = this.snowA || 0;
+    this._growTw = tween(dur, (v) => { this.setGrowth(from * (1 - v)); this.lit = l0 * (1 - v); this.garP = g0 * (1 - v); this.snowA = s0 * (1 - v); this._applyDeco(); }, { ease: ease.inCubic });
     return this._growTw;
   }
   setOpen(o) {
@@ -196,11 +203,106 @@ export class Card {
   setTilt(tx, ty) {
     if (Math.abs(tx - this.tx) < 0.0005 && Math.abs(ty - this.ty) < 0.0005) return;
     this.tx = tx; this.ty = ty;
-    this._applyTilt();
+    this._applyTilt(); this._applyDeco();
     this.sheen.style.setProperty('--sx', 50 - tx * 60 + '%'); this.sheen.style.setProperty('--sy', 40 - ty * 60 + '%');
     this.el.style.setProperty('--foil-x', 50 + tx * 90 + '%');
     this._tiltDirty = true;
   }
+
+  // —— 灯串：沿着树的轮廓绕几圈，从下往上一颗颗点亮，之后慢慢闪 ——
+  _buildLights() {
+    const sh = this.tree.shape || { top: 180, base: 660, wide: 190, pow: 1 };
+    const r = this.seed % 997 / 997, turns = 5 + (this.seed % 3), pts = [];
+    let px = null, py = null, acc = 0;
+    for (let i = 0; i <= 900; i++) {
+      const s = i / 900, y = sh.top + 34 + s * (sh.base - sh.top - 44);
+      const half = 8 + sh.wide * Math.pow(s, sh.pow) * 0.9, a = s * turns * Math.PI * 2 + r * 6.28;
+      const x = 300 + Math.sin(a) * half, z = Math.cos(a), yy = y + (1 - Math.abs(Math.sin(a))) * 7;
+      if (px != null) acc += Math.hypot(x - px, yy - py);
+      px = x; py = yy;
+      if (acc > 26 && z > -0.15) { acc = 0; pts.push({ x, y: yy, z, c: pts.length % 3, ph: (pts.length * 2.399) % 6.28, r: 3.2 + (z + 0.15) * 1.6 }); }
+    }
+    pts.sort((a, b) => b.y - a.y);
+    this.lights = pts; this.starY = sh.top - 12;
+    if (!this.flakes) this.flakes = Array.from({ length: 54 }, (_, i) => ({ x: (i * 97.3) % 600, y: (i * 61.7) % 840, r: 1.2 + (i % 5) * 0.55, vy: 16 + (i % 7) * 5, ph: i * 1.7 }));
+  }
+  _sprite(c) {
+    if (!this._sprites) this._sprites = {};
+    if (!this._sprites[c]) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d');
+      const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.12, c); gr.addColorStop(0.3, c + 'aa'); gr.addColorStop(0.62, c + '33'); gr.addColorStop(1, c + '00');
+      g.fillStyle = gr; g.fillRect(0, 0, 96, 96); this._sprites[c] = cv;
+    }
+    return this._sprites[c];
+  }
+  _fx(dt, t) {
+    const g = this.fxG, th = this.theme; g.clearRect(0, 0, CARD_W, CARD_H);
+    const lit = this.lit || 0;
+    if (lit > 0 && this.lights) {
+      // 电线
+      g.strokeStyle = th.wire || 'rgba(0,0,0,.3)'; g.lineWidth = 0.7; g.globalAlpha = Math.min(1, lit * 2);
+      // 灯
+      const n = this.lights.length; g.globalCompositeOperation = th.glow || 'source-over';
+      for (let i = 0; i < n; i++) {
+        const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break;
+        const tw = 0.62 + 0.38 * Math.sin(t * 2.1 + b.ph) * Math.sin(t * 0.7 + b.ph * 1.7);
+        const R = b.r * (th.glow === 'lighter' ? 5.2 : 2.5) * (0.8 + 0.4 * on);
+        g.globalAlpha = on * tw * (th.glow === 'lighter' ? 0.95 : 0.7);
+        g.drawImage(this._sprite(th.bulbs[b.c]), b.x - R, b.y - R, R * 2, R * 2);
+      }
+      g.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < n; i++) { const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break; g.globalAlpha = on; g.fillStyle = th.glow === 'lighter' ? '#fffdf2' : th.bulbs[b.c]; g.beginPath(); g.arc(b.x, b.y, b.r * (th.glow === 'lighter' ? 0.42 : 0.62), 0, 6.3); g.fill(); if (th.glow !== 'lighter') { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(b.x - b.r * 0.2, b.y - b.r * 0.2, b.r * 0.2, 0, 6.3); g.fill(); } }
+      // 树顶的光晕和四道光芒
+      const top = clamp((lit - 0.85) / 0.15);
+      if (top > 0) {
+        const pulse = 0.8 + 0.2 * Math.sin(t * 1.6), R = 74 * (0.7 + 0.3 * top) * pulse;
+        g.globalCompositeOperation = th.glow || 'source-over'; g.globalAlpha = top * (th.glow === 'lighter' ? 0.9 : 0.5);
+        g.drawImage(this._sprite(th.bulbs[0]), 300 - R, this.starY - R, R * 2, R * 2);
+        g.globalAlpha = top * 0.75; g.fillStyle = th.glow === 'lighter' ? '#fff6d8' : 'rgba(255,214,130,.9)';
+        g.save(); g.translate(300, this.starY); g.rotate(Math.sin(t * 0.4) * 0.12);
+        for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); const L = (k % 2 ? 46 : 70) * pulse; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(L, 0); g.lineTo(0, 1.6); g.closePath(); g.fill(); }
+        g.restore(); g.globalCompositeOperation = 'source-over';
+      }
+      g.globalAlpha = 1;
+    }
+    // 卡里的雪
+    const sn = this.snowA || 0;
+    if (sn > 0 && this.flakes) {
+      const [fc, oc] = th.flake || ['rgba(255,255,255,.9)', null];
+      for (const f of this.flakes) {
+        f.y += f.vy * dt; if (f.y > 850) { f.y = -8; f.x = (f.x * 1.37 + 173) % 600; }
+        const x = f.x + Math.sin(t * 0.6 + f.ph) * 14;
+        g.globalAlpha = sn * (0.5 + 0.5 * Math.sin(f.ph + t * 0.3) ** 2);
+        if (oc) { g.fillStyle = oc; g.beginPath(); g.arc(x + 0.6, f.y + 0.9, f.r + 0.5, 0, 6.3); g.fill(); }
+        g.fillStyle = fc; g.beginPath(); g.arc(x, f.y, f.r, 0, 6.3); g.fill();
+      }
+      g.globalAlpha = 1;
+    }
+    this._sparks(dt);
+  }
+  // 上下两层装饰景：进场和视差
+  _applyDeco() {
+    const d = this.decoP ?? 1, gl = this.garP ?? 1, tx = this.tx || 0, ty = this.ty || 0;
+    this.decoB.style.opacity = clamp(d * 1.4); this.decoB.style.transform = `translate(${-tx * 7}px, ${(1 - d) * 46 - ty * 4}px)`;
+    const e = gl <= 0 ? 0 : ease.outBack(clamp(gl), 1.1);
+    this.decoT.style.opacity = clamp(gl * 3); this.decoT.style.transform = `translate(${tx * 12}px, ${(e - 1) * 170 + ty * 6}px) rotate(${Math.sin(gl * 9) * (1 - clamp(gl)) * 2.2}deg)`;
+  }
+  // 一下子摆成长好的样子 / 清空
+  setAll(v) { this.lit = v; this.snowA = v; this.decoP = v; this.garP = v; this._applyDeco(); this._nameP(v); this.setGrowth(v); }
+  // 整套出场：雪地景浮上来 → 写名字 → 树长出来 → 灯从下往上点亮 → 垂花落下来 → 开始飘雪
+  async play(o = {}) {
+    const k = o.speed || 1, tok = (this._playTok = (this._playTok || 0) + 1), alive = () => tok === this._playTok;
+    this.setAll(0);
+    tween(0.9 * k, (v) => { if (alive()) { this.decoP = v; this._applyDeco(); } }, { ease: ease.outCubic });
+    o.onName && o.onName(); await this.writeName(o.nameDur); if (!alive()) return;
+    o.onGrow && o.onGrow(this.tree.grow * k); await this.grow(this.tree.grow * k); if (!alive()) return;
+    o.onLight && o.onLight();
+    tween(1.1 * k, (v) => { if (alive()) { this.garP = v; this._applyDeco(); } }, { ease: ease.linear, delay: 0.5 * k });
+    tween(2.5, (v) => { if (alive()) this.snowA = v; }, { ease: ease.linear, delay: 0.6 * k });
+    await tween(1.3 * k, (v) => { if (alive()) this.lit = v; }, { ease: ease.inOutSine });
+  }
+  cancelPlay() { this._playTok = (this._playTok || 0) + 1; }
 
   // 星星落到树顶时，溅出一小把亮片
   burst(x = 300, y = 170, n = 46) {
@@ -211,7 +313,7 @@ export class Card {
     }
   }
   _sparks(dt) {
-    const g = this.fxG; g.clearRect(0, 0, CARD_W, CARD_H);
+    const g = this.fxG;
     if (!this.sparks.length) return;
     for (const p of this.sparks) {
       p.life += dt; p.vy += 260 * dt; p.vx *= 1 - 1.6 * dt; p.vy *= 1 - 1.2 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 4;
@@ -231,7 +333,8 @@ export class Card {
 
   _frame(dt, t) {
     if (!this.active || !this.tree) return;
-    if (this.sparks.length || this._fxDirty) { this._fxDirty = this.sparks.length > 0; this._sparks(dt); }
+    this._fxAcc = (this._fxAcc || 0) + dt;
+    if (this.sparks.length || this._fxAcc >= 1 / 32 || clock.manual) { this._fx(this._fxAcc, t); this._fxAcc = 0; }
     let need = this._dirty;
     if (this._tiltDirty) { if (this.tree.tilt) need = true; if (this.theme.foil) this._drawDecor(); this._tiltDirty = false; }
     if (this.tree.idle && this.growth > 0) { this._acc += dt; if (this._acc >= 1 / 31 || clock.manual) { need = true; } }

@@ -120,5 +120,5 @@ export function foilTree(seed) {
     }
     g.closePath();
   }
-  return { draw, hang, idle: true, tilt: true, grow: 3.8 };
+  return { draw, hang, shape: { top: topY, base: baseY, wide, pow: 0.95 }, idle: true, tilt: true, grow: 3.8 };
 }

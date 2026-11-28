@@ -137,5 +137,5 @@ export function cutTree(seed) {
       g.restore();
     }
   }
-  return { draw, hang, idle: false, tilt: true, grow: 3.2 };
+  return { draw, hang, shape: { top: topY, base: baseY, wide, pow: 0.9 }, idle: false, tilt: true, grow: 3.2 };
 }

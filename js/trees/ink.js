@@ -202,5 +202,5 @@ export function inkTree(seed) {
       g.restore();
     }
   }
-  return { draw, hang, idle: false, tilt: false, grow: 3.6 };
+  return { draw, hang, shape: { top: topY, base: baseY, wide: P.wide, pow: P.profile }, idle: false, tilt: false, grow: 3.6 };
 }
