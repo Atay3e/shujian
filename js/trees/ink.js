@@ -6,10 +6,10 @@ export function inkTree(seed, o = {}) {
   const r = rng(seed);
   const cx = 300, baseY = 672, topY = 176, H = baseY - topY;
   const P = {
-    tiers: r.int(13, 18),
-    wide: r.range(150, 222),
-    droop: r.range(0.16, 0.46),
-    lift: r.range(0.1, 0.55),
+    tiers: r.int(10, 20),
+    wide: r.range(128, 230),
+    droop: r.range(-0.14, 0.54),
+    lift: r.range(0, 0.62),
     needle: r.range(9.5, 13.5),
     dens: r.range(1.25, 1.6),
     lean: r.range(-0.035, 0.035),

@@ -1,5 +1,5 @@
 // 收信：信封 → 按住火漆 → 封盖翻开、卡片抽出来 → 名字写出来、树长出来、贴纸贴上去 → 翻开看留言。
-import { tween, wait, ease, el, clock } from './core.js';
+import { tween, wait, ease, el, clock, clamp } from './core.js';
 import { Stage } from './stage.js';
 import { audio } from './audio.js';
 import { parseDate } from './share.js';
@@ -33,7 +33,7 @@ export function startViewer(root, st, opt = {}) {
   const status = el('div', 'status fade off', root);
   const end = el('div', 'float bc fade off', root);
   const again = el('button', 'fab', end); again.textContent = '再看一次';
-  if (opt.onRelay) { const relay = el('button', 'fab', end); relay.textContent = '我也挂一颗'; relay.onclick = () => { audio.music.stop(); opt.onRelay(st); }; }
+  if (opt.onReply && (st.from || '').trim()) { const rep = el('button', 'fab', end); rep.textContent = `回 ${st.from.trim()} 一棵`; rep.onclick = () => { audio.music.stop(); opt.onReply(st); }; }
   const make = el('button', 'fab', end); make.textContent = '我也做一张';
   again.onclick = () => { audio.music.stop(); startViewer(root, st, opt); };
   make.onclick = () => { audio.music.stop(); if (opt.onMake) opt.onMake(); else { history.replaceState(null, '', location.pathname); location.reload(); } };
@@ -94,8 +94,10 @@ export function startViewer(root, st, opt = {}) {
   function setTimeoutPeek() { const at = clock.now + 2.6; const off = clock.onFrame(() => { if (clock.now >= at) { off(); if (card.open < 0.02 && opened && root.contains(stageEl)) peek(); } }); }
   card.el.addEventListener('click', async (e) => {
     if (!opened || stage.inEnv || stage._busy || stage.swallowClick) return;
-    const hit = e.target.closest && e.target.closest('.stk');
-    if (hit) { const it = stk.items.find((i) => i.el === hit); if (it) { if (it.hung) it.spring.v += (Math.random() < 0.5 ? -1 : 1) * 5; else tween(0.35, (v) => { it.pop = 1 + 0.18 * Math.sin(v * Math.PI); stk._apply(it); }, { ease: ease.linear }); audio.sfx('chime', { m: 84 + ((Math.random() * 5) | 0) * 2, gain: 0.12 }); } return; }
+    const it0 = stk.at(e.clientX, e.clientY), hit = it0 && it0.el;
+    if (hit && it0.el.parentNode.offsetParent !== null) { const it = it0; if (it) { if (it.hung) it.spring.v += (Math.random() < 0.5 ? -1 : 1) * 5; else tween(0.35, (v) => { it.pop = 1 + 0.18 * Math.sin(v * Math.PI); stk._apply(it); }, { ease: ease.linear }); audio.sfx('chime', { m: 84 + ((Math.random() * 5) | 0) * 2, gain: 0.12 });
+      const old = hit.parentNode.querySelector('.note'); if (old) old.remove();
+      if (it.d.t) { const n = el('div', 'note', hit.parentNode); n.textContent = it.d.t; n.style.left = clamp(it.d.x, 150, 450) + 'px'; n.style.top = Math.max(70, it.d.y - (it.bh * it.d.s) / 2 - 14) + 'px'; setTimeout(() => n.remove(), 5200); } } return; }
     if (card.open < 0.05) { const [px, py] = stk.toCard(card.layers.cover, e.clientX, e.clientY); if (Math.hypot(px - 300, py - card.starY) < 48) { card.burst(300, card.starY, 60); audio.sfx('sparkle'); return; } }
     stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
     if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }

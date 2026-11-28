@@ -308,8 +308,7 @@ export function startStudio(root, st) {
     <div class="field"><button class="btn wide" id="x-new" type="button">再做一张</button></div>`;
   const linkEl = pane.send.querySelector('#x-link'); let link = '';
   async function refreshLink() {
-    const who = st.relay ? (pane.stick.querySelector('#r-name').value || '').trim() : '';
-    link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize(), by: (st.by || []).concat(who ? [who] : []).slice(-12) }); linkEl.textContent = link;
+    link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize() }); linkEl.textContent = link;
   }
   pane.send.querySelector('#x-copy').onclick = async () => {
     await refreshLink();
@@ -385,8 +384,16 @@ export function startStudio(root, st) {
   pane.seal.prepend(fieldOf('#k-env'), fieldOf('#k-liner'));              // ⑤ 先信封和内衬，再火漆和印记
   pane.seal.append(fieldOf('#k-stamp'));                                 // ⑤ 选完信封和火漆，最后盖章
   pane.send.prepend(fieldOf('#k-date'), fieldOf('#k-music'));            // ⑥ 哪天打开、八音盒归到寄出
-  { const f = el('div', 'field'); f.innerHTML = '<label>点灯</label><div class="chips" id="x-adv"></div>'; fieldOf('#k-music').before(f); chipRow(f.querySelector('#x-adv'), [['', '一次全亮'], ['1', '每天亮一盏']], 'adv'); st.adv = st.adv ? '1' : ''; }
-  if (st.relay) { const f = el('div', 'field'); f.innerHTML = '<label>你的名字</label><input class="inp" id="r-name" maxlength="10" autocomplete="off" spellcheck="false">'; pane.stick.prepend(f); }
+  // 名字这一步：你的名字放到收信人后面；可以选两个名字一起当种子
+  { const ff = fieldOf('#f-from'); ff.querySelector('label').childNodes[0].textContent = '你的名字'; fieldOf('#f-to').after(ff);
+    const f = el('div', 'field'); f.innerHTML = '<label>树的种子</label><div class="chips" id="f-duo"></div>'; ff.after(f);
+    chipRow(f.querySelector('#f-duo'), [['', 'TA 的名字'], ['1', '两个名字一起']], 'duo', () => regrow());
+    let ft = null; fFrom.addEventListener('input', () => { if (st.duo) { clearTimeout(ft); ft = setTimeout(() => regrow(), 420); } }); }
+  // 贴画这一步：选中一枚贴纸，就能在里面藏一句悄悄话
+  { const f = el('div', 'field'); f.innerHTML = '<label>悄悄话</label><input class="inp" id="s-note" maxlength="40" autocomplete="off" spellcheck="false" disabled>'; fieldOf('#s-pen').before(f);
+    const ni = f.querySelector('#s-note');
+    stk.opt.onSelect = (it) => { ni.disabled = !it; ni.value = it ? it.d.t || '' : ''; };
+    ni.addEventListener('input', () => { const it = stk.sel; if (!it) return; it.d.t = ni.value; stk._apply(it); st.stickers = stk.serialize(); save(); }); }
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));

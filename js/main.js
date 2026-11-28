@@ -12,7 +12,7 @@ async function boot() {
   const code = readHash();
   if (code) {
     const st = await decode(code);
-    if (st && st.theme) { window.app = startViewer(root, st, { autoplay: q.get('auto') ? +q.get('auto') : 0, preview: q.has('peek'), onRelay: (s) => startStudio(root, { ...STUDIO_DEFAULTS, ...s, relay: true, stamped: true, _tab: 'stick' }) }); return; }
+    if (st && st.theme) { window.app = startViewer(root, st, { autoplay: q.get('auto') ? +q.get('auto') : 0, preview: q.has('peek'), onReply: (s) => { history.replaceState(null, '', location.pathname); startStudio(root, { ...STUDIO_DEFAULTS, theme: s.theme, to: (s.from || '').trim(), from: (s.to || '').trim() }); } }); return; }
   }
   const draft = q.has('fresh') ? { ...STUDIO_DEFAULTS } : loadDraft();
   if (q.get('t')) draft.theme = q.get('t');

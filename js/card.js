@@ -1,16 +1,19 @@
 // 贺卡本体：封面（纸、树、名字、贴纸层）、内页（留言）、翻开合上、倾斜反光。
-import { clock, tween, ease, clamp, el, hiCanvas, hashStr, isCJK } from './core.js';
+import { clock, tween, ease, clamp, el, hiCanvas, hashStr, isCJK, rng } from './core.js';
 import { themeById, MSG_FONTS, BULBS, TREES } from './themes.js';
 import { paperURL } from './paper.js';
 
 export const CARD_W = 600, CARD_H = 840;
 
 export const DEFAULTS = {
-  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [],
+  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [], duo: '',
 };
 
 export const PENS = ['#fdfaf1', '#b3312a', '#1f5a41', '#d2a548', '#23312a'];
-export function seedOf(data) { return (hashStr((data.to || '').trim() || '圣诞快乐') + (data.v | 0) * 7919) >>> 0; }
+export function seedOf(data) {
+  const to = (data.to || '').trim() || '圣诞快乐', from = (data.from || '').trim();
+  return (hashStr(data.duo && from ? to + '＆' + from : to) + (data.v | 0) * 7919) >>> 0;
+}
 
 export async function ensureFonts(specs) {
   if (!document.fonts || !document.fonts.load) return;
@@ -123,8 +126,9 @@ export class Card {
     this._fitMsg(base * f.size);
     const seedHex = seedOf(d).toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
     this.colo.innerHTML = '';
-    const l1 = el('div', 'c1', this.colo); l1.textContent = name ? `这棵树只为 ${name} 生长` : '';
-    const l2 = el('div', 'c2', this.colo); l2.textContent = `${th.name} · No. ${seedHex}`;
+    const from = (d.from || '').trim();
+    const l1 = el('div', 'c1', this.colo); l1.textContent = !name ? '' : d.duo && from ? `这棵树由 ${name} 和 ${from} 的名字一起长成` : `这棵树只为 ${name} 生长`;
+    const l2 = el('div', 'c2', this.colo); l2.textContent = `${this.traits || th.name} · No. ${seedHex}`;
     if ((d.by || []).length) { const l3 = el('div', 'c3', this.colo); l3.textContent = `和你一起装点这棵树的人：${d.by.join('、')}`; }
     this._fontJob();
   }
@@ -145,7 +149,15 @@ export class Card {
     const th = this.theme;
     this.seed = seedOf(this.data);
     const nm = (this.data.to || '').trim(), pick = TREES[this.data.tr];
-    this.tree = pick ? pick.make(this.seed, nm, th.glow === 'lighter') : th.tree(this.seed, nm);
+    const raw = pick ? pick.make(this.seed, nm, th.glow === 'lighter') : th.tree(this.seed, nm);
+    // 这棵树自己的基因：高矮、胖瘦、灯绕几圈。同一个种子永远是同一棵
+    const gr = rng(this.seed ^ 0x51ed27), ge = (this.gene = { sx: gr.range(0.78, 1.16), sy: gr.range(0.86, 1.07), turns: 4 + gr.int(0, 4) });
+    const sh = raw.shape, B = sh.base, fx = (x) => 300 + (x - 300) * ge.sx, fy = (y) => B + (y - B) * ge.sy;
+    this.tree = { ...raw, hang: raw.hang.map((p) => ({ x: fx(p.x), y: fy(p.y) })), shape: { ...sh, top: fy(sh.top), wide: sh.wide * ge.sx },
+      relayout: raw.relayout && (() => raw.relayout()),
+      draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, env); g.restore(); } };
+    this.traits = [TREES[this.data.tr] ? TREES[this.data.tr].label : { ink: '松枝', pine: '松枝', foil: '金线', cut: '纸雕', type: '名字', snow: '雪花', berry: '雪花' }[th.id], ge.sy > 1.0 ? '高挑' : ge.sy < 0.92 ? '矮墩墩' : '匀称', ge.sx < 0.9 ? '清瘦' : ge.sx > 1.06 ? '敦实' : '', `灯绕 ${ge.turns} 圈`].filter(Boolean).join(' · ');
+    if (this.colo && this.colo.children[1]) this.colo.children[1].textContent = `${this.traits} · No. ${this.seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6)}`;
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }
@@ -251,7 +263,7 @@ export class Card {
   // —— 灯串：沿着树的轮廓绕几圈，从下往上一颗颗点亮，之后慢慢闪 ——
   _buildLights() {
     const sh = this.tree.shape || { top: 180, base: 660, wide: 190, pow: 1 };
-    const r = this.seed % 997 / 997, turns = 5 + (this.seed % 3), pts = [];
+    const r = this.seed % 997 / 997, turns = (this.gene && this.gene.turns) || 6, pts = [];
     let px = null, py = null, acc = 0;
     for (let i = 0; i <= 900; i++) {
       const s = i / 900, y = sh.top + 34 + s * (sh.base - sh.top - 44);

@@ -71,7 +71,7 @@ export class Stickers {
     const texts = this.items.filter((it) => it.def.text);   // 字体到了以后把文字贴纸重画一遍
     if (texts.length && document.fonts) document.fonts.load('64px "Pinyon Script", "Ma Shan Zheng", "LXGW WenKai"', texts.map((t) => t.def.label).join('')).then(() => { for (const it of texts) { textDef(it.d.i); it.body.querySelector('img').src = it.def.src; } }).catch(() => {});
   }
-  serialize() { return this.items.map((it) => ({ i: it.d.i, l: it.d.l, x: Math.round(it.d.x), y: Math.round(it.d.y), s: +it.d.s.toFixed(2), r: Math.round(it.d.r), h: it.d.h })); }
+  serialize() { return this.items.map((it) => ({ i: it.d.i, l: it.d.l, x: Math.round(it.d.x), y: Math.round(it.d.y), s: +it.d.s.toFixed(2), r: Math.round(it.d.r), h: it.d.h, t: it.d.t || '' })); }
 
   add(id, layer, x, y, o = {}) {
     if (this.items.length >= MAX_STICKERS) return null;
@@ -114,6 +114,7 @@ export class Stickers {
     it.body.style.left = -it.bw / 2 + 'px'; it.body.style.top = off - it.bh / 2 + 'px';
     it.body.style.transform = `rotate(${d.r}deg) scale(${d.s * (it.pop || 1)})`;
     it.body.style.setProperty('--inv', 1 / d.s);
+    it.el.classList.toggle('noted', !!d.t);
   }
   _frame(dt) {
     const tx = this.card.tx || 0;
@@ -163,19 +164,25 @@ export class Stickers {
     if (this.sel === it) return;
     if (this.sel) this.sel.el.classList.remove('sel');
     this.sel = it; if (it) it.el.classList.add('sel');
+    this.opt.onSelect && this.opt.onSelect(it);
   }
   remove(it) { it.el.remove(); this.items = this.items.filter((o) => o !== it); if (this.sel === it) this.sel = null; this._changed(); }
   toFront(it) { this.items = this.items.filter((o) => o !== it).concat(it); it.el.parentNode.appendChild(it.el); this._changed(); }
   _changed() { this.card.data.stickers = this.serialize(); this.opt.onChange && this.opt.onChange(); }
 
+  // 这个屏幕位置上是哪枚贴纸（自己按位置算：卡片带三维倾斜时浏览器的点击判定不准）
+  at(cx, cy) {
+    for (let i = this.items.length - 1; i >= 0; i--) { const it = this.items[i]; if (it.el.style.opacity === '0') continue; const r = it.body.getBoundingClientRect(); if (r.width && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return it; }
+    return null;
+  }
   // 屏幕坐标 → 卡片坐标
   toCard(layerEl, cx, cy) { const r = layerEl.getBoundingClientRect(); return [((cx - r.left) / r.width) * 600, ((cy - r.top) / r.height) * 840]; }
 
   _bind() {
     const root = this.card.el;
-    const find = (target) => { const n = target.closest && target.closest('.stk'); return n ? this.items.find((it) => it.el === n) : null; };
+    const find = (target, e) => { const n = target.closest && target.closest('.stk'); return n ? this.items.find((it) => it.el === n) : (e && !target.closest('button, input') ? this.at(e.clientX, e.clientY) : null); };
     root.addEventListener('pointerdown', (e) => {
-      let it = find(e.target);
+      let it = find(e.target, e);
       if (!it && this._drag && e.pointerType === 'touch') it = this._drag.it;   // 第二根手指落在贴纸外面也算捏合
       if (!it) { this.select(null); return; }
       e.preventDefault(); e.stopPropagation();
