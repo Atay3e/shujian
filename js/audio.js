@@ -9,11 +9,10 @@ const N = { C4: 60, D4: 62, E4: 64, F4: 65, 'F#4': 66, G4: 67, A4: 69, Bb4: 70, 
 
 // [音名, 拍数]，R 是休止
 const T = (s) => s.trim().split(/\s+/).map((x) => { const [n, b] = x.split(':'); return [n === 'R' ? null : N[n], +b]; });
+// 背景音乐：两首 CC0 的圣诞曲（来源见 素材/来源.md）。合成的八音盒不好听，撤掉了。
 export const TUNES = {
-  tree: { label: '圣诞树', bpm: 108, notes: T('C4:1 F4:.75 F4:.25 F4:1.5 G4:.5 A4:.75 A4:.25 A4:1.5 A4:.5 G4:.5 A4:.5 Bb4:1 E4:1 G4:1 F4:1 R:.5 C5:.5 C5:.5 A4:.5 D5:1.5 C5:.5 C5:.5 Bb4:.5 Bb4:1.5 Bb4:.5 Bb4:.5 G4:.5 C5:1.5 Bb4:.5 Bb4:.5 A4:.5 A4:1 C4:1 F4:.75 F4:.25 F4:1.5 G4:.5 A4:.75 A4:.25 A4:1.5 A4:.5 G4:.5 A4:.5 Bb4:1 E4:1 G4:1 F4:2 R:2') },
-  night: { label: '平安夜', bpm: 96, notes: T('G4:1.5 A4:.5 G4:1 E4:3 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 B4:3 C5:2 C5:1 G4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 A4:2 A4:1 C5:1.5 B4:.5 A4:1 G4:1.5 A4:.5 G4:1 E4:3 D5:2 D5:1 F5:1.5 D5:.5 B4:1 C5:3 E5:3 C5:1.5 G4:.5 E4:1 G4:1.5 F4:.5 D4:1 C4:3 R:3') },
-  wish: { label: '祝你圣诞快乐', bpm: 132, notes: T('D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:2 R:2') },
-  bells: { label: '铃儿响叮当', bpm: 152, notes: T('E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 E4:1 D4:1 D4:1 E4:1 D4:2 G4:2 E4:1 E4:1 E4:2 E4:1 E4:1 E4:2 E4:1 G4:1 C4:1.5 D4:.5 E4:4 F4:1 F4:1 F4:1.5 F4:.5 F4:1 E4:1 E4:1 E4:.5 E4:.5 G4:1 G4:1 F4:1 D4:1 C4:4 R:2') },
+  winter: { label: '冬日小调', file: 'assets/music/wintery-loop.mp3' },
+  special: { label: '圣诞夜', file: 'assets/music/christmas-special-3.mp3' },
 };
 
 function init() {
@@ -65,13 +64,13 @@ const SFX = {
   sparkle: (t) => { [91, 96, 100, 103].forEach((m, i) => bell(t + i * 0.07, midi(m), 0.09, 1.9)); },
 };
 
-let musicTimer = null, musicState = null;
+let musicState = null;
 export const audio = {
   log: [], logging: false,
   get ready() { return !!ctx; },
   get muted() { return muted; },
   unlock() { if (!init()) return false; if (ctx.state === 'suspended') ctx.resume(); return true; },
-  setMuted(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05); },
+  setMuted(m) { muted = m; if (musicState) musicState.el.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05); },
   sfx(name, o) {
     if (this.logging) this.log.push({ t: clock.now, name, o });
     if (!ctx || ctx.state !== 'running' || !SFX[name]) return;
@@ -81,7 +80,7 @@ export const audio = {
   growth(dur) {
     const scale = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
     const n = scale.length;
-    for (let i = 0; i < n; i++) { const at = dur * 0.86 * Math.pow(i / (n - 1), 0.85); setTimeoutClock(() => this.sfx('chime', { m: scale[i], gain: 0.07 + 0.05 * (i / n), decay: 1.2 }), at); }
+    for (let i = 0; i < n; i++) { const at = dur * 0.86 * Math.pow(i / (n - 1), 0.85); setTimeoutClock(() => this.sfx('chime', { m: scale[i], gain: 0.035 + 0.025 * (i / n), decay: 1.1 }), at); }
     setTimeoutClock(() => this.sfx('sparkle'), dur * 0.9);
   },
   // 灯从下往上点亮：一串越来越亮的小铃
@@ -91,20 +90,16 @@ export const audio = {
   },
   music: {
     play(id) {
-      this.stop(); const tune = TUNES[id]; if (!tune || !ctx) return;
-      musicState = { id, tune, i: 0, next: ctx.currentTime + 0.25 };
-      const beat = 60 / tune.bpm;
-      const pump = () => {
-        if (!musicState) return;
-        while (musicState.next < ctx.currentTime + 0.35) {
-          const [m, b] = tune.notes[musicState.i];
-          if (m != null) { bell(musicState.next, midi(m + 12), 0.15, Math.min(2.2, 0.9 + b * beat * 1.1)); if (b >= 1.5) bell(musicState.next, midi(m), 0.045, 1.6); }
-          musicState.next += b * beat; musicState.i = (musicState.i + 1) % tune.notes.length;
-        }
-      };
-      pump(); musicTimer = setInterval(pump, 100);
+      this.stop(); if (id === 'none') return;
+      const tune = TUNES[id] || TUNES.winter;
+      const a = new Audio(tune.file); a.loop = true; a.volume = 0; a.muted = muted;
+      musicState = { id: TUNES[id] ? id : 'winter', el: a };
+      a.play().then(() => { const st = musicState; let v = 0; const t = setInterval(() => { if (musicState !== st) { clearInterval(t); return; } v = Math.min(0.55, v + 0.03); a.volume = v; if (v >= 0.55) clearInterval(t); }, 60); }).catch(() => { /* 浏览器不让自动播就不放 */ });
     },
-    stop() { if (musicTimer) clearInterval(musicTimer); musicTimer = null; musicState = null; },
+    stop() {
+      const st = musicState; musicState = null; if (!st) return;
+      const a = st.el; const t = setInterval(() => { a.volume = Math.max(0, a.volume - 0.06); if (a.volume <= 0.01) { clearInterval(t); a.pause(); } }, 40);
+    },
     get playing() { return musicState ? musicState.id : null; },
   },
 };

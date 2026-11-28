@@ -76,7 +76,7 @@ export function startViewer(root, st, opt = {}) {
       litTo: st.adv && nth < 25 ? Math.max(0.06, (nth / 25) * 0.84) : 1,
       onName: () => audio.sfx('write', { dur: 0.9 }),
       onGrow: (d) => audio.growth(d),
-      onLight: () => { audio.lightUp(); if (st.music !== 'none') tween(0.01, () => {}, { delay: 1.2 }).then(() => audio.music.play(st.music || 'tree')); },
+      onLight: () => { audio.lightUp(); if (st.music !== 'none') tween(0.01, () => {}, { delay: 1.2 }).then(() => audio.music.play(st.music || 'winter')); },
     });
     await stk.reveal(0.11);
     if (st.adv && nth < 25) { status.innerHTML = ''; el('b', '', status).textContent = `今天，为你亮起第 ${nth} 盏灯`; el('span', '', status).textContent = `圣诞那天，整棵树都会亮 · 还有 ${25 - nth} 天`; status.style.bottom = '96px'; status.classList.remove('off'); }

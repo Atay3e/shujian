@@ -12,7 +12,7 @@ import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
 const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
-export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false, ev: '', ln: '', adv: false };
+export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'winter', stamped: false, ev: '', ln: '', adv: false };
 
 export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
 
@@ -246,7 +246,7 @@ export function startStudio(root, st) {
     <div class="field"><label>信封</label><div class="chips" id="k-env"></div></div>
     <div class="field"><label>内衬</label><div class="chips" id="k-liner"></div></div>
     <div class="field"><label>哪天打开</label><div class="chips" id="k-date"></div></div>
-    <div class="field"><label>八音盒</label><div class="chips" id="k-music"></div></div>`;
+    <div class="field"><label>音乐</label><div class="chips" id="k-music"></div></div>`;
   const colorEl = pane.seal.querySelector('#k-color'), motifEl = pane.seal.querySelector('#k-motif'), dateEl = pane.seal.querySelector('#k-date'), musicEl = pane.seal.querySelector('#k-music');
   let sealChips = [], motifChips = [];
   function paintSealChips() {
