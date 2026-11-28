@@ -6,7 +6,7 @@ import { CW, CH, MONO } from './trees/ascii.js';
 import { stamp } from './trees/brush.js';
 
 // 每款雪地在卡片正中间的地面高度：树干要落到这儿
-export const GROUND = { ink: 678, foil: 663, cut: 647, type: 666, snow: 651, brush: 664, toon: 664, pixel: 660, ascii: 680 };
+export const GROUND = { ink: 678, foil: 663, cut: 647, type: 666, snow: 651, brush: 664, toon: 664, pixel: 660, ascii: 656 };
 const DRAWN = { brush, toon, pixel, ascii };
 const cache = new Map();
 export const isDrawn = (k) => k in DRAWN;
@@ -81,13 +81,15 @@ function pixel(pos) {
   });
 }
 
-// —— 字符：用符号拼的彩带和小房子 ——
+// —— 字符：和树同一种密密的字符。上面是零星的星点，下面是暗金色的字符土堆 ——
 function ascii(pos) {
-  const rows = pos === 'top'
-    ? ["*   .   +   .   *   .   +   .   *   .   +   .   * ", "'-.__.-'-.__.-'-.__.-'-.__.-'-.__.-'-.__.-'-.__.-'", "   |      |     |      |     |      |     |      |", "   o      |     *      |     o      |     *      |", "          +            o            +            o"]
-    : ['', "       /\\                                  ^      ", "      /  \\      ^                         /|\\     ", "     /_[]_\\    /|\\               ____    //|\\\\    ", "     | [] |   //|\\\\             |_[]_|  ///|\\\\\\   ", "_.~'~._.~^~._.~'~._.~^~._.~'~._.~^~._.~'~._.~^~._.", " .    '      .     '    .      '     .    '     . "];
-  return sheet(pos === 'top' ? 8 + 5 * CH : 2 + 7 * CH, (g) => {
-    g.font = `600 ${CH - 2}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === ' ') return; g.fillStyle = '*o+'.includes(c) ? '#f0f0f0' : y % 2 ? '#8e8e8e' : '#b4b4b4'; g.fillText(c, (x + 0.5) * CW, (pos === 'top' ? 8 : 0) + (y + 0.5) * CH + 1); }));
+  const r = rng(pos === 'top' ? 91 : 92);
+  return sheet(pos === 'top' ? 8 + 14 * CH : 2 + 20 * CH, (g) => {
+    g.font = `700 9px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (pos === 'top') { for (let i = 0; i < 46; i++) { const x = r.int(1, 73), y = r.int(0, 13); g.globalAlpha = r.range(0.35, 0.95); g.fillStyle = r() < 0.2 ? '#ffe9a0' : '#e6e6e6'; g.fillText(r.pick(['.', '.', '+', '*', "'"]), (x + 0.5) * CW, 8 + (y + 0.5) * CH); } return; }
+    // 地面在第 12 行附近（卡片上 y ≈ 656），左右各鼓起一个土堆，两边再各有一丛灌木
+    for (let x = 0; x < 75; x++) { const top = 12 - 2.2 * Math.sin((x / 74) * Math.PI * 3 + 0.6) - (x < 14 || x > 60 ? 2.5 : 0);
+      for (let y = Math.round(top); y < 20; y++) { const d = y - top; g.globalAlpha = Math.max(0.12, 0.85 - d * 0.085) * (0.7 + 0.3 * ((x * 3 + y * 5) % 4) / 3); g.fillStyle = d < 1.2 ? '#e2cf7a' : (x + y) % 3 ? '#b09a48' : '#7d6e34'; g.fillText(d < 1.2 ? '#' : (x + y * 2) % 4 ? '+' : ':', (x + 0.5) * CW, (y + 0.5) * CH); } }
+    for (const [bx, by, w] of [[8, 8, 6], [66, 7, 7]]) for (let y = 0; y < 5; y++) for (let x = -w; x <= w; x++) { if (Math.abs(x) > w * Math.sin(((y + 1) / 6) * Math.PI) + 0.5) continue; g.globalAlpha = 0.85; g.fillStyle = (x + y) % 3 ? '#4fae5a' : '#a8d86a'; g.fillText((x * y) % 2 ? '%' : '#', (bx + x + 0.5) * CW, (by + y + 0.5) * CH); }
   });
 }

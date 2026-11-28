@@ -173,7 +173,7 @@ export function startStudio(root, st) {
   rp.push(tileRow(pane.deco.querySelector('#d-gb'), 'strips', decoOpts('bottom'), 'gb', reDeco, decoOf('gb')));
   // 灯串：三颗小灯
   const bulbs = (cs) => (sm) => { sm.classList.add('night'); for (const c of cs) el('i', '', sm).style.setProperty('--c', c); };
-  rp.push(tileRow(pane.deco.querySelector('#d-bulb'), 'dots', () => [{ v: '', label: '原配', sample: bulbs(card.theme.bulbs) }].concat(Object.entries(BULBS).map(([k, bd]) => ({ v: k, label: bd.label, sample: bd.c ? bulbs(bd.c) : (sm) => { sm.classList.add('night'); none(sm); } }))), 'bulb'));
+  rp.push(tileRow(pane.deco.querySelector('#d-bulb'), 'dots', () => [{ v: '', label: '原配', sample: card.theme.bulbs ? bulbs(card.theme.bulbs) : (sm) => { sm.classList.add('night'); none(sm); } }].concat(Object.entries(BULBS).map(([k, bd]) => ({ v: k, label: bd.label, sample: bd.c ? bulbs(bd.c) : (sm) => { sm.classList.add('night'); none(sm); } }))), 'bulb'));
   // 名字的字：就用这个名字写给你看
   const word = (css) => (sm) => { const n = (st.to || '').trim() || 'Noel'; sm.classList.add('word'); sm.style.fontFamily = css; sm.textContent = isCJK(n) ? n.slice(0, 2) : n.slice(0, 3); };
   rp.push(tileRow(pane.deco.querySelector('#d-nf'), 'dots', () => [{ v: '', label: '原配', sample: word(card.theme.nameFont) }].concat(Object.entries(MSG_FONTS).map(([k, f]) => ({ v: k, label: f.label, sample: word(f.css) }))), 'nf', reDeco));

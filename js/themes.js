@@ -139,7 +139,7 @@ export const THEMES = [
     env: by('ink').env, liner: { kind: 'plaid', a: '#d8453a', b: '#fbf7ec' }, seal: 'wine',
     decor(g) { g.fillStyle = 'rgba(251,247,236,.16)'; for (let x = 24; x <= 564; x += 24) { g.fillRect(x, 798, 12, 12); } } });
   THEMES.push({ ...by('snow'), id: 'ascii', name: '字符', tree: (seed, name) => asciiTree(seed, name),
-    deco: 'assets/deco/ascii', bulbs: ['#ffffff', '#ffe9b0', '#d8d8d8'], glow: 'lighter', flake: ['rgba(230,230,230,.8)', null], wire: 'rgba(0,0,0,0)',
+    deco: 'assets/deco/ascii', bulbs: null, glow: 'lighter', flake: ['rgba(230,230,230,.8)', null], wire: 'rgba(0,0,0,0)',
     paper: { img: 'assets/paper/ascii.webp', base: '#161616', grain: 4, mottle: 2, relief: 10, fibers: 60, seed: 64 },
     ink: '#ededed', sub: '#8c8c8c', accent: '#ffffff', nameFont: `${MONO}, ${SONG}`, capFont: `${MONO}, ${SONG}`, nameSize: 48, nameLatSize: 46, nameWeight: 700, nameItalic: false, msgFont: 'song',
     env: by('type').env, liner: { kind: 'type', a: '#161616', b: '#e9e9e9' }, seal: 'pearl',

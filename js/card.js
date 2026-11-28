@@ -82,9 +82,8 @@ export class Card {
   applyTheme() {
     const th = this.theme, d = this.data;
     this.el.dataset.theme = th.id;
-    this.frontPaper.style.backgroundColor = th.paper.base; this.rightPaper.style.backgroundColor = this.backPaper.style.backgroundColor = th.inside.base;
-    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.webp)' : `url(${paperURL(th.paper)})`;
-    this.frontPaper.style.backgroundBlendMode = d.pc ? 'multiply' : ''; if (d.pc) this.frontPaper.style.backgroundColor = d.pc;
+    this.rightPaper.style.backgroundColor = this.backPaper.style.backgroundColor = th.inside.base;
+    this._applyPaper();
     if (!this._foilOn) { this._foilOn = 1; window.addEventListener('foil-ready', () => { this._drawDecor(); this._dirty = true; }); }
     this.drawDoodle();
     const insideURL = `url(${paperURL(th.inside)})`;
@@ -103,6 +102,15 @@ export class Card {
     this._drawDecor();
     this.setText();
     this.buildTree();
+  }
+
+  // 封面的纸色：自己挑了就用挑的；手绘款没挑的时候，底色也跟着名字变（墨绿黑、酒红、深棕几种夜色里抽一个）
+  _applyPaper() {
+    const th = this.theme, d = this.data, NIGHTS = ['', '', '#3a1216', '#2b1d14', '#10231c', '#33141c'];
+    const pc = d.pc || (th.id === 'brush' ? NIGHTS[seedOf(d) % NIGHTS.length] : '');
+    this.frontPaper.style.backgroundColor = pc || th.paper.base;
+    this.frontPaper.style.backgroundImage = pc ? 'url(assets/paper/neutral.webp)' : `url(${paperURL(th.paper)})`;
+    this.frontPaper.style.backgroundBlendMode = pc ? 'multiply' : '';
   }
 
   setText() {
@@ -148,7 +156,7 @@ export class Card {
 
   buildTree() {
     const th = this.theme;
-    this.seed = seedOf(this.data);
+    this.seed = seedOf(this.data); this._applyPaper();
     const nm = (this.data.to || '').trim(), dark = th.glow === 'lighter';
     const algo = TREES[this.data.tr] ? this.data.tr : ({ pine: 'ink', berry: 'snow' }[th.id] || th.id);
     // —— 这棵树自己的基因，全部由种子决定：身形、歪不歪、挂什么、绕什么、有没有雪、墨色 ——
@@ -205,7 +213,7 @@ export class Card {
     this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew, star: { x: fx(sx0, sy0), y: fy(sy0) } }, relayout: raw.relayout && (() => raw.relayout()),
       draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, { ...env, ground: this.groundY == null ? null : B + (this.groundY - B) / ge.sy }); g.restore(); extras(g, t); } };
     // 这棵树的「长相说明」，只给做卡的人在面板上看
-    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.88 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], `灯绕 ${ge.turns} 圈`].filter(Boolean);
+    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.88 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], ...(raw.traits || []), `灯绕 ${ge.turns} 圈`].filter(Boolean);
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }

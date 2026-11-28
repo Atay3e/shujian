@@ -155,15 +155,29 @@ export class Parcel {
     this.tag = el('div', 'pc-tag', this.top); el('i', '', this.tag).textContent = 'To'; this.tagName = el('b', '', this.tag);
     this.deco = el('div', 'lid-deco', this.top);
     this.bow = el('div', 'pc-bow', this.top); this.bow.innerHTML = BOW;
+    this.anchor = el('i', 'bow-anchor', this.top);
     this.o = {}; this.items = []; this.sel = null; this.closed = false; this.busy = false;
     this._view(0, 0); this._lid(0, 0); this._vars(0, 0); this.lid.style.visibility = 'hidden';
     this.update(o); this._bind();
   }
-  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); this._cull(); }
+  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); this._cull(); this._bowFly(); }
   // 盖子盖严、又是从正上方看的时候，盒壁和盒底反正看不见，干脆不画（有的屏幕缩放比例下，浏览器会把盒壁错排到盖子上面，露出一条暗边）
   _cull() { this.rig.classList.toggle('cull', this.lid.style.visibility !== 'hidden' && (this._lz || 0) < 1 && (this._lo ?? 1) > 0.99 && (this.ax || 0) < 0.5); }
-  _lid(z, a) { this._lz = z; this._lo = a; this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); this._cull(); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
-  _vars(rp, bp) { this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); }
+  _lid(z, a) { this._lz = z; this._lo = a; this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); this._cull(); this._bowFly(); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
+  _vars(rp, bp) { this._bp = bp; this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); this._bowFly(); }
+  // 蝴蝶结有两张图：正上方看的那张平贴在盒面上；镜头一斜，就换成斜着看的那张。
+  // 斜的那张不放在 3D 盒子里（放进去飘带会被盒盖切掉），而是每帧量出「结」在屏幕上的位置，把图贴在那儿
+  _bowFly() {
+    if (!this.anchor) return;
+    const f = clamp((this.ax || 0) / 56), layer = this.el.parentNode, lidOn = this.lid.style.visibility !== 'hidden';
+    this.bow.style.opacity = 1 - clamp(f * 2.6);
+    if (f <= 0.02 || !layer || !lidOn) { if (this.fly) this.fly.style.display = 'none'; return; }
+    if (!this.fly || this.fly.parentNode !== layer) { if (this.fly) this.fly.remove(); this.fly = el('div', 'bow-fly', layer); el('i', 'bow-ink side', this.fly); }
+    const a = this.anchor.getBoundingClientRect(), L = layer.getBoundingClientRect(), ps = parseFloat(this.el.style.getPropertyValue('--ps')) || 1;
+    this.fly.style.setProperty('--rib', this.rig.style.getPropertyValue('--rib'));
+    this.fly.style.display = ''; this.fly.style.opacity = clamp(f * 2.6 - 0.35) * (this._lo ?? 1);
+    this.fly.style.transform = `translate(${a.left - L.left}px, ${a.top - L.top}px) scale(${ps * 1.1 * (this._bp ?? 1)})`;
+  }
   update(o) {
     this.o = { ...this.o, ...o }; o = this.o; const b = (this.box = o.box || (o.box = { ...BOX_DEFAULTS }));
     const rib = okHex(b.r, BOX_DEFAULTS.r), wrap = wrapBg(b).color, s = this.rig.style;
@@ -247,7 +261,7 @@ export class Parcel {
   }
   _confetti() { const cols = ['#b3312a', '#e2c273', '#1f5a41', '#fff6e0', this.rig.style.getPropertyValue('--rib')];
     for (let i = 0; i < 40; i++) { const c = el('i', 'pc-confetti', this.el), a = (i / 40) * TAU + Math.random() * 0.5, d = 190 + Math.random() * 220; c.style.cssText = `background:${cols[i % 5]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 90}px;--rot:${(Math.random() - 0.5) * 900}deg;width:${6 + Math.random() * 7}px;height:${10 + Math.random() * 9}px;animation-delay:${0.25 + Math.random() * 0.15}s`; setTimeout(() => c.remove(), 2200); } }
-  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translateY(${t * 50}px) scale(${1 - 0.08 * t})`; }, { ease: ease.inCubic }); this.el.remove(); }
+  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translateY(${t * 50}px) scale(${1 - 0.08 * t})`; }, { ease: ease.inCubic }); if (this.fly) this.fly.remove(); this.el.remove(); }
 }
 
 // 选一张照片 → 裁成正方形、压小（照片是写在链接里的，太大链接会长得发不出去）
