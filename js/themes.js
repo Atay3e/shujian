@@ -4,6 +4,10 @@ import { foilTree, foilGradient } from './trees/foil.js';
 import { cutTree } from './trees/cut.js';
 import { typeTree } from './trees/type.js';
 import { snowTree } from './trees/snow.js';
+import { brushTree } from './trees/brush.js';
+import { toonTree } from './trees/toon.js';
+import { pixelTree } from './trees/pixel.js';
+import { asciiTree, MONO } from './trees/ascii.js';
 import { TAU } from './core.js';
 
 const LAT_SCRIPT = '"Pinyon Script"';
@@ -115,6 +119,32 @@ export const THEMES = [
   THEMES.push({ ...by('snow'), id: 'berry', name: '绯雪', paper: by('cut').paper, ink: '#fffaf0', sub: '#f6d9d0', accent: '#f1d58a',
     deco: 'assets/deco/cut', bulbs: by('cut').bulbs, flake: by('cut').flake, wire: by('cut').wire, env: by('cut').env, liner: { kind: 'dots', a: '#a4262b', b: '#fffaf0' }, seal: 'pearl', decor: by('cut').decor });
 }
+// 四款新画风：手绘（笔刷）、卡通、像素、字符。树和上下两条装饰都是代码现画的
+{
+  const by = (id) => THEMES.find((t) => t.id === id);
+  THEMES.push({ ...by('snow'), id: 'brush', name: '手绘', tree: (seed) => brushTree(seed),
+    deco: 'assets/deco/brush', bulbs: ['#fff6c8', '#ffe58a', '#ffffff'], glow: 'lighter', flake: ['rgba(255,255,255,.9)', null], wire: 'rgba(255,240,170,0)',
+    paper: { img: 'assets/paper/brush.jpg', base: '#161b18', grain: 5, mottle: 4, relief: 18, fibers: 120, seed: 61 },
+    ink: '#f6f1e4', sub: '#bfc4b4', accent: '#f3e37a', msgFont: 'cang', env: by('foil').env, liner: { kind: 'stars', a: '#161b18', b: '#f3e37a' }, seal: 'gold', decor() {} });
+  THEMES.push({ ...by('type'), id: 'toon', name: '卡通', tree: (seed) => toonTree(seed),
+    deco: 'assets/deco/toon', bulbs: ['#e2483a', '#f3bf45', '#fff6e0'], glow: 'source-over', flake: ['rgba(255,255,255,.95)', 'rgba(59,42,32,.25)'], wire: 'rgba(59,42,32,.55)',
+    paper: { img: 'assets/paper/toon.jpg', base: '#f6e6bf', grain: 5, mottle: 3, relief: 16, fibers: 160, seed: 62 },
+    ink: '#3b2a20', sub: '#8a7460', accent: '#d8453a', msgInk: '#3b2a20', nameFont: `${LAT_DISPLAY}, "Ma Shan Zheng", ${KAI}`, nameSize: 64, nameLatSize: 62, nameWeight: 900, nameItalic: false, msgFont: 'brush',
+    liner: { kind: 'dots', a: '#d8453a', b: '#fff6e0' }, seal: 'wine',
+    decor(g) { g.strokeStyle = '#3b2a20'; g.lineWidth = 4; g.lineJoin = 'round'; g.setLineDash([16, 12]); g.lineCap = 'round'; g.beginPath(); g.roundRect(22, 22, 556, 796, 18); g.stroke(); g.setLineDash([]); } });
+  THEMES.push({ ...by('snow'), id: 'pixel', name: '像素', tree: (seed) => pixelTree(seed),
+    deco: 'assets/deco/pixel', bulbs: ['#ffd84a', '#ff6b5a', '#7fe09a'], glow: 'lighter', flake: ['rgba(251,247,236,.95)', null], wire: 'rgba(0,0,0,0)',
+    paper: { img: 'assets/paper/pixel.jpg', base: '#2b2521', grain: 4, mottle: 3, relief: 12, fibers: 80, seed: 63 },
+    ink: '#f4ecd8', sub: '#b9ae98', accent: '#f6c945', nameFont: `${MONO}, ${SONG}`, capFont: `${MONO}, ${SONG}`, nameSize: 50, nameLatSize: 48, nameWeight: 700, nameItalic: false, msgFont: 'song',
+    env: by('ink').env, liner: { kind: 'plaid', a: '#d8453a', b: '#fbf7ec' }, seal: 'wine',
+    decor(g) { g.fillStyle = 'rgba(251,247,236,.16)'; for (let x = 24; x <= 564; x += 24) { g.fillRect(x, 798, 12, 12); } } });
+  THEMES.push({ ...by('snow'), id: 'ascii', name: '字符', tree: (seed, name) => asciiTree(seed, name),
+    deco: 'assets/deco/ascii', bulbs: ['#ffffff', '#ffe9b0', '#d8d8d8'], glow: 'lighter', flake: ['rgba(230,230,230,.8)', null], wire: 'rgba(0,0,0,0)',
+    paper: { img: 'assets/paper/ascii.jpg', base: '#161616', grain: 4, mottle: 2, relief: 10, fibers: 60, seed: 64 },
+    ink: '#ededed', sub: '#8c8c8c', accent: '#ffffff', nameFont: `${MONO}, ${SONG}`, capFont: `${MONO}, ${SONG}`, nameSize: 48, nameLatSize: 46, nameWeight: 700, nameItalic: false, msgFont: 'song',
+    env: by('type').env, liner: { kind: 'type', a: '#161616', b: '#e9e9e9' }, seal: 'pearl',
+    decor(g) { g.font = `600 18px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.2)'; for (const [x, y] of [[18, 18], [582, 18], [18, 822], [582, 822]]) g.fillText('+', x, y); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; } });
+}
 // 树可以脱开模板单独选；墨色跟着纸的深浅走
 export const TREES = {
   ink: { label: '松枝', make: (s, n, dark, ink) => inkTree(s, dark ? { ink: '#f4ecd8' } : { ink }) },
@@ -122,7 +152,11 @@ export const TREES = {
   cut: { label: '纸雕', make: (s) => cutTree(s) },
   type: { label: '名字', make: (s, n, dark) => typeTree(s, n, { dark }) },
   snow: { label: '雪花', make: (s, n, dark) => snowTree(s, { dark }) },
+  brush: { label: '手绘', make: (s, n, dark, ink, ge) => brushTree(s, { lean: ge && ge.lean }) },
+  toon: { label: '卡通', make: (s, n, dark, ink, ge) => toonTree(s, { lean: ge && ge.lean }) },
+  pixel: { label: '像素', make: (s, n, dark, ink, ge) => pixelTree(s, { lean: ge && ge.lean }) },
+  ascii: { label: '字符', make: (s, n, dark, ink, ge) => asciiTree(s, n, { dark, lean: ge && ge.lean }) },
 };
 export const BULBS = { warm: { label: '暖白', c: ['#fff0c8', '#ffe0a0', '#fff7e2'] }, multi: { label: '彩色', c: ['#ff6b5a', '#4fc38a', '#ffd15c'] }, gold: { label: '金红', c: ['#f6c95e', '#e2483a', '#ffe9a8'] }, none: { label: '不要', c: null } };
-export const DECOS = [['ink', '水彩'], ['foil', '烫金'], ['cut', '纸雕'], ['type', '套印'], ['snow', '白描'], ['none', '不要']];
+export const DECOS = [['ink', '水彩'], ['foil', '烫金'], ['cut', '纸雕'], ['type', '套印'], ['snow', '白描'], ['brush', '手绘'], ['toon', '卡通'], ['pixel', '像素'], ['ascii', '字符'], ['none', '不要']];
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];

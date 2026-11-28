@@ -1,12 +1,11 @@
 // 贺卡本体：封面（纸、树、名字、贴纸层）、内页（留言）、翻开合上、倾斜反光。
 import { clock, tween, ease, clamp, el, hiCanvas, hashStr, isCJK, rng } from './core.js';
 import { themeById, MSG_FONTS, BULBS, TREES } from './themes.js';
+import { decoURL, isDrawn, GROUND } from './deco.js';
 import { paperURL } from './paper.js';
 
 export const CARD_W = 600, CARD_H = 840;
 
-// 每款雪地装饰在卡片正中间的地面高度（量出来的）
-const GROUND = { ink: 678, foil: 663, cut: 647, type: 666, snow: 651 };
 export const DEFAULTS = {
   theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [], duo: '', sk: '',
 };
@@ -96,7 +95,8 @@ export class Card {
     this.capName.style.fontWeight = th.nameWeight;
     this.capName.classList.toggle('foil', !!th.foil); this.capTitle.classList.toggle('foil', !!th.foil);
     const gb = d.gb || th.deco.split('/').pop(), gt = d.gt || th.deco.split('/').pop();
-    if (gb !== 'none') this.decoB.src = `assets/deco/${gb}-bottom.webp`; if (gt !== 'none') this.decoT.src = `assets/deco/${gt}-top.webp`;
+    if (gb !== 'none') this.decoB.src = decoURL(gb, 'bottom'); if (gt !== 'none') this.decoT.src = decoURL(gt, 'top');
+    this.decoB.classList.toggle('crisp', isDrawn(gb)); this.decoT.classList.toggle('crisp', isDrawn(gt)); this.decoB.dataset.k = gb; this.decoT.dataset.k = gt;
     this.groundY = gb === 'none' ? null : GROUND[gb] ?? null;   // 雪地在卡片正中间的高度，树干要落到这儿
     this.decoB.style.display = gb === 'none' ? 'none' : ''; this.decoT.style.display = gt === 'none' ? 'none' : '';
     this._sprites = null; this._applyDeco();
@@ -165,9 +165,11 @@ export class Card {
     // 挂什么要跟这棵树的画法搭：积雪小圆盘撤掉了（看着像飘着的盘子）；
     // 活字树、雪花树什么都不加（会挡字，雪花树自带红果）；纸雕树不绕东西、只挂纸色的；烫金树只用金色
     if (algo === 'type' || algo === 'snow') { ge.gar = 'none'; ge.orn = 'none'; }
+    const rigid = ['brush', 'toon', 'pixel', 'ascii'].includes(algo);   // 这四种自己管高矮和歪向（像素、字符要对网格），自己画挂件
+    if (rigid) { ge.gar = 'none'; ge.orn = 'none'; ge.sx = 1; ge.sy = 1; ge.skew = 0; }
     if (algo === 'cut') { ge.gar = 'none'; if (ge.orn === 'stripe') ge.orn = 'ball'; ge.pal = gr.pick([['#b8322c', '#e9c877'], ['#e9c877', '#fff6e2'], ['#b8322c', '#fff6e2']]); }
     if (algo === 'foil') { if (ge.gar === 'ribbon') ge.gar = 'beads'; ge.garC = '#e6c67a'; if (ge.orn === 'stripe' || ge.orn === 'heart') ge.orn = 'star'; ge.pal = ['#e6c67a', '#fff1c9']; }
-    const raw = TREES[algo].make(this.seed, nm, dark, ge.ink);
+    const raw = TREES[algo].make(this.seed, nm, dark, ge.ink, ge);
     const sh = raw.shape, B = sh.base, fy = (y) => B + (y - B) * ge.sy, fx = (x, y) => 300 + (x - 300) * ge.sx + ge.skew * (fy(y) - B);
     const hang = raw.hang.map((p) => ({ x: fx(p.x, p.y), y: fy(p.y) }));
     const top = fy(sh.top), wide = sh.wide * ge.sx;
@@ -320,8 +322,9 @@ export class Card {
       px = x; py = yy;
       if (acc > 26 && z > -0.15) { acc = 0; pts.push({ x, y: yy, z, c: pts.length % 3, ph: (pts.length * 2.399) % 6.28, r: 3.2 + (z + 0.15) * 1.6 }); }
     }
+    if (sh.px) { const seen = new Set(); for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; p.x = (Math.floor(p.x / sh.px) + 0.5) * sh.px; p.y = (Math.floor(p.y / sh.px) + 0.5) * sh.px; const k = p.x + ',' + p.y; if (seen.has(k) || i % 3) pts.splice(i, 1); else seen.add(k); } }
     pts.sort((a, b) => b.y - a.y);
-    this.lights = pts; this.starX = sh.star ? sh.star.x : 300; this.starY = sh.star ? sh.star.y : sh.top - 12;
+    this.px = sh.px || 0; this.lights = pts; this.starX = sh.star ? sh.star.x : 300; this.starY = sh.star ? sh.star.y : sh.top - 12;
     if (!this.flakes) this.flakes = Array.from({ length: 54 }, (_, i) => ({ x: (i * 97.3) % 600, y: (i * 61.7) % 840, r: 1.2 + (i % 5) * 0.55, vy: 16 + (i % 7) * 5, ph: i * 1.7 }));
   }
   _sprite(c) {
@@ -351,7 +354,7 @@ export class Card {
         g.drawImage(this._sprite(bulbs[b.c]), b.x - R, b.y - R, R * 2, R * 2);
       }
       g.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < n; i++) { const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break; g.globalAlpha = on; g.fillStyle = th.glow === 'lighter' ? '#fffdf2' : bulbs[b.c]; g.beginPath(); g.arc(b.x, b.y, b.r * (th.glow === 'lighter' ? 0.42 : 0.62), 0, 6.3); g.fill(); if (th.glow !== 'lighter') { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(b.x - b.r * 0.2, b.y - b.r * 0.2, b.r * 0.2, 0, 6.3); g.fill(); } }
+      for (let i = 0; i < n; i++) { const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break; g.globalAlpha = on; g.fillStyle = th.glow === 'lighter' ? '#fffdf2' : bulbs[b.c]; if (this.px) { g.fillStyle = bulbs[b.c]; g.fillRect(b.x - this.px / 2, b.y - this.px / 2, this.px + 0.4, this.px + 0.4); continue; } g.beginPath(); g.arc(b.x, b.y, b.r * (th.glow === 'lighter' ? 0.42 : 0.62), 0, 6.3); g.fill(); if (th.glow !== 'lighter') { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.arc(b.x - b.r * 0.2, b.y - b.r * 0.2, b.r * 0.2, 0, 6.3); g.fill(); } }
       // 树顶的光晕和四道光芒
       const top = clamp((lit - 0.85) / 0.15);
       if (top > 0) {

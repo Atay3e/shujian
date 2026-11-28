@@ -67,3 +67,9 @@
 .card .deco[src*="cut-"] { filter: drop-shadow(0 9px 9px rgba(40,5,8,.42)) drop-shadow(0 2px 2px rgba(40,5,8,.35)); }
 
 .card .colophon .c2 { padding: 0 70px; line-height: 1.9; letter-spacing: .18em; text-indent: .18em; }
+
+/* 代码现画的四款装饰：不做底部渐隐（像素、字符要整格整格的），阴影也轻一点 */
+.card .deco.crisp { filter: none; }
+.card .deco.bottom.crisp { -webkit-mask-image: none; mask-image: none; }
+.card .deco.bottom.crisp[data-k="brush"], .card .deco.bottom.crisp[data-k="toon"] { -webkit-mask-image: linear-gradient(#000 70%, transparent 100%); mask-image: linear-gradient(#000 70%, transparent 100%); }
+.card .deco.crisp[data-k="toon"] { filter: drop-shadow(0 3px 0 rgba(59,42,32,.14)); }

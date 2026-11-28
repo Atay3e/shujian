@@ -1,6 +1,7 @@
 // 制作：选卡、写名字（树跟着换）、贴贴纸、写留言、盖火漆、定打开的日子、生成链接。
 import { tween, wait, ease, el, clamp, clock, rng, isCJK } from './core.js';
 import { linerURL } from './envelope.js';
+import { decoURL } from './deco.js';
 import { Stage } from './stage.js';
 import { THEMES, MSG_FONTS, themeById, BULBS, DECOS, TREES } from './themes.js';
 import { DEFAULTS, seedOf, PENS } from './card.js';
@@ -67,7 +68,7 @@ export function startStudio(root, st) {
       g.drawImage(paperCanvas(th.paper), 0, 0, 200, 280);
       const tree = th.tree(seedOf(st), (st.to || '').trim());
       og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 });
-      const db = paperImage(th.deco + '-bottom.webp'), dt = paperImage(th.deco + '-top.webp');
+      const dk0 = th.deco.split('/').pop(), db = paperImage(decoURL(dk0, 'bottom')), dt = paperImage(decoURL(dk0, 'top'));
       if (db.complete && db.naturalWidth) { const h = (213 * db.naturalHeight) / db.naturalWidth; g.drawImage(db, -6.5, 240.7 - h, 213, h); }
       g.drawImage(off, 0, 0, 200, 280);
       if (dt.complete && dt.naturalWidth) g.drawImage(dt, -6.5, -2.6, 213, (213 * dt.naturalHeight) / dt.naturalWidth);
@@ -105,7 +106,7 @@ export function startStudio(root, st) {
     audio.sfx('paper');
     await tween(0.24, (t) => { card.flipY = t * 90; card._applyTilt(); card.el.style.filter = `brightness(${1 - t * 0.25})`; }, { ease: ease.inCubic });
     for (const k of ['pc', 'tr', 'gt', 'gb', 'bulb', 'nf']) { st[k] = ''; card.data[k] = ''; } rp.forEach((f) => f());
-    card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips(); rp.forEach((f) => f()); envRp.forEach((f) => f());
+    card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips(); rp.forEach((f) => f()); envRp.forEach((f) => f()); paintWhy();
     card.setAll(0); card._nameP(1);
     paintThumbs();
     await tween(0.3, (t) => { card.flipY = -90 + t * 90; card._applyTilt(); card.el.style.filter = `brightness(${0.75 + t * 0.25})`; }, { ease: ease.outCubic });
@@ -131,6 +132,7 @@ export function startStudio(root, st) {
     <div class="field inline"><label>飘雪</label><button class="switch" id="d-snow" type="button" role="switch" aria-label="飘雪"><i></i></button></div>`;
   const LIGHT = ['#f3ecdd', '#f7f3ea', '#ead9c8', '#f1dcd6', '#dfe5d6', '#e3ddd0'], DARK = ['#1c3a2c', '#2f5a45', '#a4262b', '#6e1a22', '#2a2522', '#b89a74', '#5a3d2b'];
   const isDark = () => card.theme.glow === 'lighter';
+  const WHITE_DECO = ['snow', 'cut', 'brush', 'pixel', 'ascii'];   // 这几款是白的或浅灰的，只在深色纸上看得见
   // 小样选择器：每个选项是一块实物小样（树、垂花、纸、灯），点小样就换；跟模板一致的那一块叫「原配」
   const tileRow = (box, kind, opts, key, after, eff) => {
     const paint = () => {
@@ -162,7 +164,7 @@ export function startStudio(root, st) {
   const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${card.theme.paper.img})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
   // 垂花、雪地：直接看图选。白色的两款只在深色纸上有
   const decoOf = (k) => () => st[k] || card.theme.deco.split('/').pop();
-  const decoOpts = (pos) => () => DECOS.filter(([k]) => isDark() || (k !== 'snow' && k !== 'cut')).map(([k, label]) => ({ v: k, label, sample: (sm) => { if (k === 'none') return none(sm); sm.classList.add(pos); sm.style.backgroundImage = `url(assets/deco/${k}-${pos}.webp)`; } }));
+  const decoOpts = (pos) => () => DECOS.filter(([k]) => isDark() || !WHITE_DECO.includes(k)).map(([k, label]) => ({ v: k, label, sample: (sm) => { if (k === 'none') return none(sm); sm.classList.add(pos); sm.style.backgroundImage = `url(${decoURL(k, pos)})`; } }));
   rp.push(tileRow(pane.deco.querySelector('#d-gt'), 'strips', decoOpts('top'), 'gt', reDeco, decoOf('gt')));
   rp.push(tileRow(pane.deco.querySelector('#d-gb'), 'strips', decoOpts('bottom'), 'gb', reDeco, decoOf('gb')));
   // 灯串：三颗小灯
@@ -177,7 +179,7 @@ export function startStudio(root, st) {
   const rnd = (a) => a[Math.floor(Math.random() * a.length)];
   pane.deco.querySelector('#d-rand').onclick = () => {
     const dk = isDark();
-    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']), sk: rnd(['l', 'c', 'r']) });
+    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']), sk: rnd(['l', 'c', 'r']) });
     for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf', 'sk']) card.data[k] = st[k];
     card.applyTheme(); rp.forEach((f) => f()); save(); audio.unlock(); audio.sfx('paper'); regrow();
   };
@@ -439,7 +441,7 @@ export function startStudio(root, st) {
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp(); paintWhy();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
-  papersReady(THEMES.flatMap((t) => [t.paper.img, t.deco + '-bottom.webp', t.deco + '-top.webp'])).then(paintThumbs);
+  papersReady(THEMES.flatMap((t) => { const k = t.deco.split('/').pop(); return [t.paper.img, decoURL(k, 'bottom'), decoURL(k, 'top')]; })).then(paintThumbs);
   layout();
   go(st._tab && tabBtn[st._tab] ? st._tab : 'card');
   return { stage, go, st };
