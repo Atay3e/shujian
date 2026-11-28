@@ -1,7 +1,20 @@
 // 烫金 · 弦线：几层金线绷出来的圆锥，像弦线画，也像烫金工艺。树是立体的，卡片一斜它就转，金色跟着流动。
 import { rng, clamp, lerp, ease, TAU } from '../core.js';
 
+let foilImg = null;
+export function foilSheen(g, tx = 0, time = 0) {   // 一道斜着扫过去的光，只落在已经印了金的地方
+  g.save(); g.globalCompositeOperation = 'source-atop';
+  const x = 300 + Math.sin(time * 0.45) * 420 + tx * 260, gr = g.createLinearGradient(x - 150, 0, x + 150, 320);
+  gr.addColorStop(0, 'rgba(255,250,225,0)'); gr.addColorStop(0.5, 'rgba(255,250,225,.6)'); gr.addColorStop(1, 'rgba(255,250,225,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 600, 840); g.restore();
+}
 export function foilGradient(g, tx = 0, ty = 0, x0 = 0, y0 = 0, x1 = 600, y1 = 840) {
+  if (!foilImg && typeof Image !== 'undefined') { foilImg = new Image(); foilImg.onload = () => window.dispatchEvent(new Event('foil-ready')); foilImg.src = 'assets/foil.jpg'; }
+  if (foilImg && foilImg.complete && foilImg.naturalWidth) {
+    const p = g.createPattern(foilImg, 'repeat');
+    if (p.setTransform) p.setTransform(new DOMMatrix().translate(tx * 80 + x0, ty * 50 + y0).scale(0.4));
+    return p;
+  }
   const sh = tx * 260 + ty * 120;
   const gr = g.createLinearGradient(x0 + sh - 200, y0, x1 + sh + 200, y1);
   const st = [[0, '#a67c30'], [0.1, '#e0bd68'], [0.2, '#fff4c8'], [0.3, '#d4a94a'], [0.42, '#a67c30'], [0.55, '#ecd083'], [0.63, '#fffbe0'], [0.72, '#d8b055'], [0.86, '#a67c30'], [1, '#e6c675']];
@@ -71,7 +84,7 @@ export function foilTree(seed) {
         }
         const fams = weave ? [1, -1] : [1];
         for (const f of fams) {
-          g.beginPath();
+          const path = new Path2D();
           for (let i = 0; i < done; i++) {
             const lp = clamp(done - i);
             const a0 = (i / T.n) * TAU + T.ph + rot * f * (weave ? 1 : 1), a1 = a0 + T.twist * f;
@@ -79,9 +92,11 @@ export function foilTree(seed) {
             if ((pass === 1) !== front) continue;
             const x0 = cx + Math.cos(a0) * T.rt, y0 = T.y0 + Math.sin(a0) * T.rt * ky;
             const x1 = cx + Math.cos(a1) * T.rb, y1 = T.y1 + Math.sin(a1) * T.rb * ky;
-            g.moveTo(x0, y0); g.lineTo(lerp(x0, x1, lp), lerp(y0, y1, lp));
+            path.moveTo(x0, y0); path.lineTo(lerp(x0, x1, lp), lerp(y0, y1, lp));
           }
-          g.globalAlpha = pass ? 1 : 0.34; g.lineWidth = pass ? 1.05 : 0.75; g.stroke();
+          g.lineWidth = pass ? 1.35 : 0.8;
+          if (pass) { g.save(); g.translate(0.7, 0.9); g.globalAlpha = 0.5; g.strokeStyle = '#06140d'; g.stroke(path); g.restore(); }
+          g.globalAlpha = pass ? 1 : 0.36; g.stroke(path);
         }
         if (pass === 1) { // 下沿一圈小珠
           g.globalAlpha = 1;
@@ -111,6 +126,7 @@ export function foilTree(seed) {
       g.restore();
     }
     g.globalAlpha = 1;
+    foilSheen(g, tx, time);
   }
   function burst(g, x, y, R, n, thin, rot) {
     g.beginPath();

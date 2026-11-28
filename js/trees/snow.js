@@ -1,7 +1,6 @@
 // 初雪 · 雪花堆成的树：牛皮纸上用白墨水画的几十片雪花，每一片的形状都是算出来的，没有两片一样。
 import { rng, clamp, ease, TAU } from '../core.js';
 
-const WHITE = '#fdfaf1';
 
 function makeFlake(r, R) {
   // 一条臂上的线段（单位长度），画的时候转 6 次
@@ -38,7 +37,8 @@ function drawFlake(g, f, p, wob) {
   g.restore();
 }
 
-export function snowTree(seed) {
+export function snowTree(seed, o = {}) {
+  const WHITE = o.dark === false ? '#1f5a41' : '#fdfaf1';
   const r = rng(seed);
   const cx = 300, baseY = 648, topY = 204, H = baseY - topY;
   const wide = r.range(165, 215);

@@ -46,13 +46,16 @@ export const THEMES = [
     env: { img: 'assets/paper/env-foil.jpg',  base: '#21402f', dark: true, grain: 5, mottle: 3, relief: 22, fibers: 300, seed: 23 }, liner: { kind: 'dots', a: '#1c3a2c', b: '#d6b25e' },
     seal: 'gold', table: ['#e9e6de', '#d5d0c4'],
     decor(g, env = {}) {
-      g.strokeStyle = foilGradient(g, env.tx, env.ty); g.fillStyle = g.strokeStyle;
+      for (const dark of [1, 0]) {
+      g.save(); if (dark) { g.translate(0.8, 1); g.globalAlpha = 0.5; }
+      g.strokeStyle = dark ? '#06140d' : foilGradient(g, env.tx, env.ty); g.fillStyle = g.strokeStyle;
       g.lineWidth = 1.6; g.strokeRect(24, 24, 552, 792); g.lineWidth = 0.7; g.strokeRect(31, 31, 538, 778);
       for (const [x, y] of [[24, 24], [576, 24], [24, 816], [576, 816]]) {
         g.save(); g.translate(x, y); g.beginPath();
         for (let i = 0; i < 8; i++) { const a = (i * TAU) / 8, rr = i % 2 ? 2.2 : 8; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
         g.closePath(); g.fill(); g.restore();
       }
+      g.restore(); }
     },
   },
   {
@@ -112,6 +115,14 @@ export const THEMES = [
   THEMES.push({ ...by('snow'), id: 'berry', name: '绯雪', paper: by('cut').paper, ink: '#fffaf0', sub: '#f6d9d0', accent: '#f1d58a',
     deco: 'assets/deco/cut', bulbs: by('cut').bulbs, flake: by('cut').flake, wire: by('cut').wire, env: by('cut').env, liner: { kind: 'dots', a: '#a4262b', b: '#fffaf0' }, seal: 'pearl', decor: by('cut').decor });
 }
+// 树可以脱开模板单独选；墨色跟着纸的深浅走
+export const TREES = {
+  ink: { label: '松枝', make: (s, n, dark) => inkTree(s, dark ? { ink: '#f4ecd8' } : {}) },
+  foil: { label: '金线', make: (s) => foilTree(s) },
+  cut: { label: '纸雕', make: (s) => cutTree(s) },
+  type: { label: '名字', make: (s, n, dark) => typeTree(s, n, { dark }) },
+  snow: { label: '雪花', make: (s, n, dark) => snowTree(s, { dark }) },
+};
 export const BULBS = { warm: { label: '暖白', c: ['#fff0c8', '#ffe0a0', '#fff7e2'] }, multi: { label: '彩色', c: ['#ff6b5a', '#4fc38a', '#ffd15c'] }, gold: { label: '金红', c: ['#f6c95e', '#e2483a', '#ffe9a8'] }, none: { label: '不要', c: null } };
 export const DECOS = [['ink', '水彩'], ['foil', '烫金'], ['cut', '纸雕'], ['type', '套印'], ['snow', '白描'], ['none', '不要']];
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];

@@ -1,8 +1,8 @@
 // 制作：选卡、写名字（树跟着换）、贴贴纸、写留言、盖火漆、定打开的日子、生成链接。
 import { tween, wait, ease, el, clamp, clock, rng } from './core.js';
 import { Stage } from './stage.js';
-import { THEMES, MSG_FONTS, themeById, BULBS, DECOS } from './themes.js';
-import { DEFAULTS, seedOf } from './card.js';
+import { THEMES, MSG_FONTS, themeById, BULBS, DECOS, TREES } from './themes.js';
+import { DEFAULTS, seedOf, PENS } from './card.js';
 import { paperCanvas, papersReady, paperImage } from './paper.js';
 import { CATALOG, defOf, MAX_STICKERS } from './stickers.js';
 import { SEAL_COLORS, SEAL_MOTIFS, sealCanvas } from './seal.js';
@@ -49,7 +49,7 @@ export function startStudio(root, st) {
 
   // —— 01 贺卡 ——
   pane.card.innerHTML = `
-    <div class="field"><label>卡片</label><div class="themes"></div></div>
+    <div class="field"><label>模板</label><div class="themes"></div></div>
     <div class="field"><label>收信人</label><div class="row"><input class="inp" id="f-to" maxlength="14" autocomplete="off" spellcheck="false"><button class="btn" id="f-roll" type="button">换一棵</button></div></div>
     <div class="field"><label>封面小字</label><input class="inp" id="f-title" maxlength="28" autocomplete="off" spellcheck="false"></div>`;
   const themesEl = pane.card.querySelector('.themes'), thumbs = {};
@@ -94,7 +94,8 @@ export function startStudio(root, st) {
     st.theme = id; save();
     audio.sfx('paper');
     await tween(0.24, (t) => { card.flipY = t * 90; card._applyTilt(); card.el.style.filter = `brightness(${1 - t * 0.25})`; }, { ease: ease.inCubic });
-    card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips();
+    for (const k of ['pc', 'tr', 'gt', 'gb', 'bulb', 'nf']) { st[k] = ''; card.data[k] = ''; } rp.forEach((f) => f());
+    card.data.theme = id; card.applyTheme(); stage.applyTheme(); paintPc(); applySeal(); paintSealChips();
     card.setAll(0); card._nameP(1);
     paintThumbs();
     await tween(0.3, (t) => { card.flipY = -90 + t * 90; card._applyTilt(); card.el.style.filter = `brightness(${0.75 + t * 0.25})`; }, { ease: ease.outCubic });
@@ -109,21 +110,69 @@ export function startStudio(root, st) {
     paint(); return paint;
   };
   pane.deco.innerHTML = `
+    <div class="field"><button class="btn wide" id="d-rand" type="button">随机搭配</button></div>
+    <div class="field"><label>树</label><div class="chips" id="d-tr"></div></div>
+    <div class="field"><label>底色</label><div class="chips" id="d-pc"></div></div>
     <div class="field"><label>垂花</label><div class="chips" id="d-gt"></div></div>
     <div class="field"><label>雪地</label><div class="chips" id="d-gb"></div></div>
     <div class="field"><label>灯串</label><div class="chips" id="d-bulb"></div></div>
     <div class="field"><label>飘雪</label><div class="chips" id="d-snow"></div></div>
     <div class="field"><label>名字的字</label><div class="chips" id="d-nf"></div></div>`;
   const own = [['', '原配']];
+  const LIGHT = ['#f3ecdd', '#f7f3ea', '#ead9c8', '#f1dcd6', '#dfe5d6', '#e3ddd0'], DARK = ['#1c3a2c', '#2f5a45', '#a4262b', '#6e1a22', '#2a2522', '#b89a74', '#5a3d2b'];
+  function paintPc() {
+    const box = pane.deco.querySelector('#d-pc'); box.innerHTML = '';
+    for (const v of [''].concat(card.theme.glow === 'lighter' ? DARK : LIGHT)) {
+      const c = el('button', 'chip swatch', box); c.type = 'button'; if (v) c.style.background = v; else c.textContent = '原配';
+      c.classList.toggle('on', (st.pc || '') === v); c.onclick = () => { st.pc = v; card.data.pc = v; card.applyTheme(); paintPc(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); };
+    }
+  }
+  paintPc();
   const reDeco = () => { card.applyTheme(); };
-  chipRow(pane.deco.querySelector('#d-gt'), own.concat(DECOS), 'gt', reDeco);
-  chipRow(pane.deco.querySelector('#d-gb'), own.concat(DECOS), 'gb', reDeco);
-  chipRow(pane.deco.querySelector('#d-bulb'), own.concat(Object.entries(BULBS).map(([k, b]) => [k, b.label])), 'bulb');
-  chipRow(pane.deco.querySelector('#d-snow'), [['', '飘'], ['off', '不飘']], 'snowfall');
-  chipRow(pane.deco.querySelector('#d-nf'), own.concat(Object.entries(MSG_FONTS).map(([k, f]) => [k, f.label])), 'nf', reDeco);
+  const rp = [];
+  rp.push(chipRow(pane.deco.querySelector('#d-tr'), own.concat(Object.entries(TREES).map(([k, t]) => [k, t.label])), 'tr', () => regrow()));
+  const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+  pane.deco.querySelector('#d-rand').onclick = () => {
+    const dk = card.theme.glow === 'lighter';
+    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']) });
+    for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf']) card.data[k] = st[k];
+    card.applyTheme(); rp.forEach((f) => f()); paintPc(); save(); audio.unlock(); audio.sfx('paper'); regrow();
+  };
+  rp.push(chipRow(pane.deco.querySelector('#d-gt'), own.concat(DECOS), 'gt', reDeco));
+  rp.push(chipRow(pane.deco.querySelector('#d-gb'), own.concat(DECOS), 'gb', reDeco));
+  rp.push(chipRow(pane.deco.querySelector('#d-bulb'), own.concat(Object.entries(BULBS).map(([k, b]) => [k, b.label])), 'bulb'));
+  rp.push(chipRow(pane.deco.querySelector('#d-snow'), [['', '飘'], ['off', '不飘']], 'snowfall'));
+  rp.push(chipRow(pane.deco.querySelector('#d-nf'), own.concat(Object.entries(MSG_FONTS).map(([k, f]) => [k, f.label])), 'nf', reDeco));
 
   // —— 02 贴纸 ——
-  pane.stick.innerHTML = `<div class="field"><label>文字</label><div class="row"><input class="inp" id="s-text" maxlength="16" autocomplete="off" spellcheck="false"><button class="btn" id="s-add" type="button">贴上</button></div></div><div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
+  pane.stick.innerHTML = `<div class="field"><label>文字</label><div class="row"><input class="inp" id="s-text" maxlength="16" autocomplete="off" spellcheck="false"><button class="btn" id="s-add" type="button">贴上</button></div></div><div class="field"><label>画笔</label><div class="chips" id="s-pen"></div></div><div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
+  // 画笔：选一个颜色就能直接在封面上画
+  let pen = -1; st.dd = st.dd || []; card.data.dd = st.dd;
+  const penBox = pane.stick.querySelector('#s-pen');
+  function paintPen() {
+    penBox.innerHTML = '';
+    PENS.forEach((col, i) => { const c = el('button', 'chip swatch', penBox); c.type = 'button'; c.style.background = col; c.classList.toggle('on', pen === i); c.onclick = () => { pen = pen === i ? -1 : i; setPen(); }; });
+    const undo = el('button', 'chip', penBox); undo.type = 'button'; undo.textContent = '撤一笔'; undo.onclick = () => { st.dd.pop(); card.drawDoodle(); save(); };
+    const clr = el('button', 'chip', penBox); clr.type = 'button'; clr.textContent = '擦掉'; clr.onclick = () => { st.dd.length = 0; card.drawDoodle(); save(); };
+  }
+  function setPen() { stage.noFlip = pen >= 0; card.el.classList.toggle('pen', pen >= 0); if (pen >= 0) stk.select(null); paintPen(); }
+  paintPen();
+  let stroke = null;
+  card.el.addEventListener('pointerdown', async (e) => {
+    if (pen < 0 || stage.inEnv || busy) return;
+    if (card.open > 0.5) { busy = true; await stage.closeCard(); paintFlip(); busy = false; return; }
+    if (st.dd.reduce((n, s) => n + s.p.length, 0) > 3600) { say('画满了'); return; }
+    const [x, y] = stk.toCard(card.layers.cover, e.clientX, e.clientY);
+    stroke = { c: pen, w: 4, p: [Math.round(x), Math.round(y)], id: e.pointerId }; card.drawDoodle(stroke);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!stroke || e.pointerId !== stroke.id) return;
+    const [x, y] = stk.toCard(card.layers.cover, e.clientX, e.clientY), p = stroke.p, n = p.length;
+    if (Math.hypot(x - p[n - 2], y - p[n - 1]) < 4) return;
+    p.push(Math.round(Math.min(600, Math.max(0, x))), Math.round(Math.min(840, Math.max(0, y)))); card.drawDoodle(stroke);
+  });
+  const endStroke = (e) => { if (!stroke || e.pointerId !== stroke.id) return; st.dd.push({ c: stroke.c, w: stroke.w, p: stroke.p }); stroke = null; card.drawDoodle(); save(); };
+  window.addEventListener('pointerup', endStroke); window.addEventListener('pointercancel', endStroke);
   const openLayerAt = (x) => { const r = card.layers.left.getBoundingClientRect(); return x >= r.left && x <= r.right ? 'left' : 'in'; };
   pane.stick.querySelector('#s-add').onclick = async () => {
     const inp = pane.stick.querySelector('#s-text'), text = inp.value.trim(); if (!text) return; audio.unlock();
@@ -255,6 +304,7 @@ export function startStudio(root, st) {
     <div class="field"><label>链接</label><div class="link" id="x-link"></div>
       <div class="row"><button class="btn pri" id="x-copy" type="button" style="flex:1">复制链接</button><button class="btn" id="x-share" type="button">分享</button></div></div>
     <div class="field"><button class="btn wide" id="x-preview" type="button">预览</button></div>
+    <div class="field"><button class="btn wide" id="x-save" type="button">存封面图</button></div>
     <div class="field"><button class="btn wide" id="x-new" type="button">再做一张</button></div>`;
   const linkEl = pane.send.querySelector('#x-link'); let link = '';
   async function refreshLink() { link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize() }); linkEl.textContent = link; }
@@ -267,6 +317,24 @@ export function startStudio(root, st) {
   if (!navigator.share) shareBtn.style.display = 'none';
   shareBtn.onclick = async () => { await refreshLink(); try { await navigator.share({ title: `给${st.to || '你'}的圣诞贺卡`, url: link }); } catch (e) { /* 取消了 */ } };
   pane.send.querySelector('#x-preview').onclick = () => preview();
+  // 把封面合成一张图存下来
+  pane.send.querySelector('#x-save').onclick = async () => {
+    const S = 2, c = document.createElement('canvas'); c.width = 600 * S; c.height = 840 * S; const g = c.getContext('2d'); g.scale(S, S);
+    const load = (src) => new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = src; });
+    const th = card.theme, paper = await load(st.pc ? 'assets/paper/neutral.jpg' : th.paper.img);
+    if (st.pc) { g.fillStyle = st.pc; g.fillRect(0, 0, 600, 840); g.globalCompositeOperation = 'multiply'; } if (paper) g.drawImage(paper, 0, 0, 600, 840); g.globalCompositeOperation = 'source-over';
+    g.drawImage(card.decorG.canvas, 0, 0, 600, 840);
+    const vis = (im) => im.style.display !== 'none' && im.complete && im.naturalWidth;
+    if (vis(card.decoB)) { const im = card.decoB, h = (600 * im.naturalHeight) / im.naturalWidth, t = document.createElement('canvas'); t.width = 1200; t.height = Math.ceil(h * 2); const tg = t.getContext('2d'); tg.drawImage(im, 0, 0, 1200, h * 2); tg.globalCompositeOperation = 'destination-in'; const m = tg.createLinearGradient(0, 0, 0, h * 2); m.addColorStop(0.76, '#000'); m.addColorStop(0.99, 'transparent'); tg.fillStyle = m; tg.fillRect(0, 0, 1200, h * 2); g.drawImage(t, 0, 722 - h, 600, h); }
+    g.drawImage(card.treeC, 0, 0, 600, 840); g.drawImage(card.fxG.canvas, 0, 0, 600, 840);
+    if (vis(card.decoT)) { const im = card.decoT; g.drawImage(im, 0, -8, 600, (600 * im.naturalHeight) / im.naturalWidth); }
+    g.drawImage(card.doodleC, 0, 0, 600, 840);
+    const cs = getComputedStyle(card.capName), size = parseFloat(cs.fontSize);
+    g.textAlign = 'center'; g.fillStyle = th.foil ? '#e2c273' : th.ink; g.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`; g.fillText(st.to || '', 300, card.cap.offsetTop + size * 0.86);
+    const ts = getComputedStyle(card.capTitle); g.fillStyle = th.foil ? '#e2c273' : ts.color; g.font = `500 12.5px ${ts.fontFamily}`; if ('letterSpacing' in g) g.letterSpacing = '5px'; g.fillText((st.title || '').toUpperCase(), 300, card.cap.offsetTop + size * 1.05 + 28); if ('letterSpacing' in g) g.letterSpacing = '0px';
+    for (const it of stk.items) { if (it.d.l !== 'cover') continue; const d = it.d, im = it.body.querySelector('img'); g.save(); g.translate(d.x, d.y); g.rotate((d.r * Math.PI) / 180); g.scale(d.s, d.s); g.shadowColor = 'rgba(40,25,10,.3)'; g.shadowBlur = 5; g.shadowOffsetY = 2; g.drawImage(im, -it.bw / 2, -it.bh / 2, it.bw, it.bh); g.restore(); }
+    c.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `树笺-${st.to || '贺卡'}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('已存图'); }, 'image/png');
+  };
   const newBtn = pane.send.querySelector('#x-new'); let armed = 0;
   newBtn.onclick = () => {
     if (Date.now() - armed > 3000) { armed = Date.now(); newBtn.textContent = '确认清空'; newBtn.classList.add('red'); setTimeout(() => { newBtn.textContent = '再做一张'; newBtn.classList.remove('red'); }, 3000); return; }
@@ -294,7 +362,7 @@ export function startStudio(root, st) {
     TABS.forEach(([k], i) => { tabBtn[k].classList.toggle('on', k === id); tabBtn[k].classList.toggle('done', i < idx); pane[k].classList.toggle('on', k === id); });
     stepNo.textContent = '0' + (idx + 1); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '复制链接';
     panes.scrollTop = 0; stk.select(null);
-    stage.tiltAmt = id === 'stick' ? 0 : 0.75;
+    stage.tiltAmt = id === 'stick' ? 0 : 0.75; if (id !== 'stick' && pen >= 0) { pen = -1; setPen(); }
     layout(); paintFlip();
     const wantEnv = id === 'seal' || id === 'send';
     if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }

@@ -1,14 +1,15 @@
 // 贺卡本体：封面（纸、树、名字、贴纸层）、内页（留言）、翻开合上、倾斜反光。
 import { clock, tween, ease, clamp, el, hiCanvas, hashStr, isCJK } from './core.js';
-import { themeById, MSG_FONTS, BULBS } from './themes.js';
+import { themeById, MSG_FONTS, BULBS, TREES } from './themes.js';
 import { paperURL } from './paper.js';
 
 export const CARD_W = 600, CARD_H = 840;
 
 export const DEFAULTS = {
-  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '',
+  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '',
 };
 
+export const PENS = ['#fdfaf1', '#b3312a', '#1f5a41', '#d2a548', '#23312a'];
 export function seedOf(data) { return (hashStr((data.to || '').trim() || '圣诞快乐') + (data.v | 0) * 7919) >>> 0; }
 
 export async function ensureFonts(specs) {
@@ -55,6 +56,7 @@ export class Card {
     const [tc, tg] = hiCanvas(CARD_W, CARD_H, 2); tc.className = 'tree'; front.appendChild(tc); this.treeG = tg; this.treeC = tc;
     const [fc, fg] = hiCanvas(CARD_W, CARD_H, 1.5); fc.className = 'fx'; front.appendChild(fc); this.fxG = fg; this.sparks = [];
     this.decoT = el('img', 'deco top', front); this.decoT.alt = ''; this.decoT.draggable = false;
+    const [oc, og] = hiCanvas(CARD_W, CARD_H, 1.5); oc.className = 'doodle'; front.appendChild(oc); this.doodleG = og; this.doodleC = oc;
     const cap = (this.cap = el('div', 'caption', front));
     this.capName = el('div', 'cap-name', cap);
     this.capTitle = el('div', 'cap-title', cap);
@@ -76,7 +78,10 @@ export class Card {
     const th = this.theme, d = this.data;
     this.el.dataset.theme = th.id;
     this.frontPaper.style.backgroundColor = th.paper.base; this.rightPaper.style.backgroundColor = this.backPaper.style.backgroundColor = th.inside.base;
-    this.frontPaper.style.backgroundImage = `url(${paperURL(th.paper)})`;
+    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.jpg)' : `url(${paperURL(th.paper)})`;
+    this.frontPaper.style.backgroundBlendMode = d.pc ? 'multiply' : ''; if (d.pc) this.frontPaper.style.backgroundColor = d.pc;
+    if (!this._foilOn) { this._foilOn = 1; window.addEventListener('foil-ready', () => { this._drawDecor(); this._dirty = true; }); }
+    this.drawDoodle();
     const insideURL = `url(${paperURL(th.inside)})`;
     this.rightPaper.style.backgroundImage = insideURL; this.backPaper.style.backgroundImage = insideURL;
     const s = this.el.style;
@@ -127,7 +132,7 @@ export class Card {
     const name = d.to || '圣';
     const f = MSG_FONTS[d.font || th.msgFont] || MSG_FONTS.kai;
     const specs = [[`${th.nameWeight} 40px ${th.nameFont}`, name], [`${th.nameItalic ? 'italic ' : ''}${th.nameWeight} 40px ${th.nameFont}`, name], [`500 14px ${th.capFont}`, d.title || 'A'], [`24px ${f.css}`, (d.msg || '') + name + (d.from || '') + '：—,'], [`italic 500 30px ${th.capFont}`, d.title || 'A']];
-    if (th.usesName) for (const w of ['900', '700', '400', 'italic 700', 'italic 400', 'italic 900']) specs.push([`${w} 40px "Playfair Display", "Noto Serif SC"`, name.toUpperCase() + name + '·']);
+    if (th.usesName || d.tr === 'type') for (const w of ['900', '700', '400', 'italic 700', 'italic 400', 'italic 900']) specs.push([`${w} 40px "Playfair Display", "Noto Serif SC"`, name.toUpperCase() + name + '·']);
     await ensureFonts(specs);
     if (token !== this._ft) return;
     if (this.tree && this.tree.relayout) this.tree.relayout();
@@ -137,9 +142,23 @@ export class Card {
   buildTree() {
     const th = this.theme;
     this.seed = seedOf(this.data);
-    this.tree = th.tree(this.seed, (this.data.to || '').trim());
+    const nm = (this.data.to || '').trim(), pick = TREES[this.data.tr];
+    this.tree = pick ? pick.make(this.seed, nm, th.glow === 'lighter') : th.tree(this.seed, nm);
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
+  }
+
+  // 手绘：一笔一笔画在封面上
+  drawDoodle(extra) {
+    const g = this.doodleG; g.clearRect(0, 0, CARD_W, CARD_H); g.lineCap = g.lineJoin = 'round';
+    for (const s of (this.data.dd || []).concat(extra ? [extra] : [])) {
+      const p = s.p; if (!p || p.length < 2) continue;
+      g.strokeStyle = PENS[s.c] || PENS[0]; g.lineWidth = s.w || 4; g.beginPath(); g.moveTo(p[0], p[1]);
+      if (p.length === 2) g.lineTo(p[0] + 0.1, p[1]);
+      for (let i = 2; i < p.length - 2; i += 2) g.quadraticCurveTo(p[i], p[i + 1], (p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2);
+      if (p.length >= 4) g.lineTo(p[p.length - 2], p[p.length - 1]);
+      g.stroke();
+    }
   }
 
   // 留言放不下就缩字号，直到不压住落款
@@ -303,7 +322,7 @@ export class Card {
     const d = this.decoP ?? 1, gl = this.garP ?? 1, tx = this.tx || 0, ty = this.ty || 0;
     this.decoB.style.opacity = clamp(d * 1.4); this.decoB.style.transform = `translateY(${(1 - d) * 46}px)`;
     const e = gl <= 0 ? 0 : ease.outBack(clamp(gl), 1.1);
-    this.decoT.style.opacity = clamp(gl * 3); this.decoT.style.transform = `translateY(${(e - 1) * 170}px) rotate(${Math.sin(gl * 9) * (1 - clamp(gl)) * 2.2}deg)`;
+    this.decoT.style.opacity = clamp(gl * 3); this.doodleC.style.opacity = clamp(gl * 2); this.decoT.style.transform = `translateY(${(e - 1) * 170}px) rotate(${Math.sin(gl * 9) * (1 - clamp(gl)) * 2.2}deg)`;
   }
   // 一下子摆成长好的样子 / 清空
   setAll(v) { this.lit = v; this.snowA = v; this.decoP = v; this.garP = v; this._applyDeco(); this._nameP(v); this.setGrowth(v); }

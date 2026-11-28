@@ -25,7 +25,7 @@
 .card .cap-name { font-family: var(--name-font); font-size: 58px; line-height: 1.05; white-space: nowrap; }
 .card .cap-name .ch { display: inline-block; }
 .card .cap-title { margin-top: 12px; font-family: var(--cap-font); font-weight: 500; font-size: 12.5px; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; color: var(--sub); white-space: nowrap; }
-.card .foil { background: linear-gradient(100deg, #8a6426 0%, #d6b25e 18%, #fbeeb9 32%, #c79a3d 46%, #8f6a28 60%, #e2c273 74%, #fff6cf 86%, #c9a045 100%); background-size: 260% 100%; background-position: var(--foil-x) 0; -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.card .foil { background: url(../assets/foil.jpg) 0 0 / 260px, linear-gradient(100deg, #8a6426 0%, #d6b25e 18%, #fbeeb9 32%, #c79a3d 46%, #8f6a28 60%, #e2c273 74%, #fff6cf 86%, #c9a045 100%); background-size: 260% 100%; background-position: var(--foil-x) 0; -webkit-background-clip: text; background-clip: text; color: transparent !important; }
 .card .cap-name.foil .ch { background: inherit; -webkit-background-clip: text; background-clip: text; }
 .card[data-theme="ink"] .caption { top: 700px; }
 .card[data-theme="snow"] .caption { top: 700px; }
@@ -47,6 +47,8 @@
 .card .colophon .c1 { font-family: "LXGW WenKai", "Kaiti SC", serif; font-size: 17px; letter-spacing: .08em; }
 .card .colophon .c2 { margin-top: 10px; font-family: "Cormorant Garamond", "Noto Serif SC", serif; font-size: 12px; letter-spacing: .3em; text-indent: .3em; }
 
+/* 手绘层 */
+.card.pen .face.front { cursor: crosshair; }
 /* 贴纸层 */
 .card .stk-layer { position: absolute; inset: 0; }
 

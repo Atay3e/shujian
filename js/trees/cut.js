@@ -106,7 +106,7 @@ export function cutTree(seed) {
       g.restore();
       // 镂空
       for (const h of T.holes) {
-        g.fillStyle = '#7c1d21'; g.beginPath();
+        g.fillStyle = 'rgba(70,18,22,.6)'; g.beginPath();
         if (hole === 'diamond') { g.moveTo(h.x, h.y - h.r * 1.5); g.lineTo(h.x + h.r, h.y); g.lineTo(h.x, h.y + h.r * 1.5); g.lineTo(h.x - h.r, h.y); }
         else if (hole === 'drop') { g.moveTo(h.x, h.y - h.r * 1.9); g.bezierCurveTo(h.x + h.r * 1.5, h.y, h.x + h.r, h.y + h.r * 1.3, h.x, h.y + h.r * 1.3); g.bezierCurveTo(h.x - h.r, h.y + h.r * 1.3, h.x - h.r * 1.5, h.y, h.x, h.y - h.r * 1.9); }
         else g.arc(h.x, h.y, h.r, 0, TAU);

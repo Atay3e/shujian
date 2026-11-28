@@ -87,8 +87,11 @@ export function startViewer(root, st, opt = {}) {
     peeking.then(() => { if (peeking && card.open < 0.02) setTimeoutPeek(); });
   }
   function setTimeoutPeek() { const at = clock.now + 2.6; const off = clock.onFrame(() => { if (clock.now >= at) { off(); if (card.open < 0.02 && opened && root.contains(stageEl)) peek(); } }); }
-  card.el.addEventListener('click', async () => {
+  card.el.addEventListener('click', async (e) => {
     if (!opened || stage.inEnv || stage._busy || stage.swallowClick) return;
+    const hit = e.target.closest && e.target.closest('.stk');
+    if (hit) { const it = stk.items.find((i) => i.el === hit); if (it) { if (it.hung) it.spring.v += (Math.random() < 0.5 ? -1 : 1) * 5; else tween(0.35, (v) => { it.pop = 1 + 0.18 * Math.sin(v * Math.PI); stk._apply(it); }, { ease: ease.linear }); audio.sfx('chime', { m: 84 + ((Math.random() * 5) | 0) * 2, gain: 0.12 }); } return; }
+    if (card.open < 0.05) { const [px, py] = stk.toCard(card.layers.cover, e.clientX, e.clientY); if (Math.hypot(px - 300, py - card.starY) < 48) { card.burst(300, card.starY, 60); audio.sfx('sparkle'); return; } }
     stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
     if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }
     stage._busy = false;

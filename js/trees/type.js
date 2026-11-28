@@ -1,11 +1,11 @@
 // 活字 · 名字排成的树：用收信人名字的字，一行一行排成一棵树，红绿双色套印，像活版印刷的小海报。
 import { rng, clamp, ease, TAU, isCJK } from '../core.js';
 
-const GREEN = '#1d5a40', RED = '#c2382a';
 const F_CJK = '"Noto Serif SC", "Songti SC", serif';
 const F_LAT = '"Playfair Display", "Noto Serif SC", serif';
 
-export function typeTree(seed, name) {
+export function typeTree(seed, name, o = {}) {
+  const GREEN = o.dark ? '#f4ecd8' : '#1d5a40', RED = o.dark ? '#e9c46a' : '#c2382a';
   const r0 = rng(seed);
   const cx = 300, baseY = 600, topY = 188, H = baseY - topY;
   let chars = [...String(name || '').replace(/\s+/g, '')];
@@ -95,7 +95,7 @@ export function typeTree(seed, name) {
         g.save(); g.font = gl.font;
         g.translate(gl.x + gl.w / 2, gl.y); g.scale(gl.scale * (1.22 - 0.22 * e), 1.22 - 0.22 * e);
         const w0 = gl.w / gl.scale;
-        if (pass === 0) { g.globalAlpha = 0.55 * p; g.fillStyle = '#fff'; g.fillText(gl.c, -w0 / 2 + 0.3, 1.1); } // 压印的亮边
+        if (pass === 0) { if (o.dark) { g.restore(); continue; } g.globalAlpha = 0.55 * p; g.fillStyle = '#fff'; g.fillText(gl.c, -w0 / 2 + 0.3, 1.1); } // 压印的亮边
         else { g.globalAlpha = p; g.fillStyle = gl.color; const off = gl.color === RED ? 0.9 : 0; g.fillText(gl.c, -w0 / 2 + off, off * 0.6); }
         g.restore();
       }
