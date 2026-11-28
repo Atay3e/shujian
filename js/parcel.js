@@ -9,7 +9,8 @@ export const BOX = { S: 480, WALL: 16, IN: 448, D: 150 };
 // 每种东西最多放几件；每件占多少「体积」（盒子算 100）。纸做的又薄又平，按面积折一半；小物件有厚度，按面积算足再加高度
 export const LIMITS = { e: 1, p: 2, c: 3, o: 4, s: 6 };
 export const KIND_NAME = { e: '贺卡', p: '拍立得', c: '券卡', o: '小物件', s: '贴纸' };
-export const OBJECTS = { bear: ['小熊', 112, 13], candle: ['香薰蜡烛', 92, 10], globe: ['雪球', 100, 12], cocoa: ['热可可', 106, 11], ginger: ['姜饼人', 100, 9], bell: ['铃铛', 92, 10], snowman: ['雪人', 96, 11], bauble: ['彩球', 88, 9], gift: ['小礼盒', 100, 12] };
+// 小物件：Poly Haven 的 CC0 写实模型，本机 Blender 渲染（来源见 素材/来源.md）。[名字, 在盒子里的边长, 体积]
+export const OBJECTS = { camera: ['相机', 120, 12], ukulele: ['尤克里里', 132, 12], boombox: ['收录机', 132, 14], clock: ['闹钟', 100, 11], watch: ['怀表', 92, 8], lantern: ['提灯', 112, 11], elephant: ['木雕小象', 104, 11], duck: ['小黄鸭', 96, 10], gnome: ['花园小矮人', 108, 11], cake: ['草莓蛋糕', 108, 11], suitcase: ['旅行箱', 120, 14], wine: ['红酒', 116, 10] };
 export const FILLERS = { kraft: ['牛皮色', ['#c9a877', '#b8935f', '#dcc095']], cream: ['奶白', ['#efe4cd', '#e2d3b6', '#faf3e3']], red: ['圣诞红', ['#b3312a', '#96241f', '#cf5046']], green: ['松绿', ['#2f6a4a', '#23523a', '#4a8a66']], mix: ['红绿白', ['#b3312a', '#2f6a4a', '#efe4cd']] };
 export const PATTERNS = { plain: '素色', stripe: '条纹', dots: '圆点', plaid: '格子', stars: '星星' };
 export const WRAP_COLORS = ['#b3312a', '#1f4a37', '#c3a67f', '#f3ead6', '#7a1f2b', '#2b2521', '#d8a23a'];
@@ -37,7 +38,7 @@ export function specOf(it) {
   if (it.k === 'e') return { w: 200, h: 274, vol: 18, layer: 0 };
   if (it.k === 'p') return { w: 120, h: 142, vol: 6, layer: 1 };
   if (it.k === 'c') return { w: 168, h: 99, vol: 5, layer: 1 };
-  if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.bear; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
+  if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.camera; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
   return { w: 62, h: 62, vol: 0, layer: 3 };
 }
 export const volOf = (items) => items.reduce((s, it) => s + specOf(it).vol, 0);
@@ -96,7 +97,7 @@ export function giftThumb(g, scale, ctx) {
   const inner = giftEl(g, ctx); inner.style.transform = `scale(${scale})`; box.appendChild(inner);
   requestAnimationFrame(() => paintFoils(box, false)); return box;
 }
-export const objectSrc = (id) => `assets/objects/${OBJECTS[id] ? id : 'bear'}.webp`;
+export const objectSrc = (id) => `assets/objects/${OBJECTS[id] ? id : 'camera'}.webp`;
 // 点开看一件：放大到屏幕中间。券卡可以刮，拍立得会慢慢显影，小物件轻轻晃
 export function openGift(root, g, ctx = {}) {
   const m = el('div', 'gift-modal', root), obj = g.k === 'o', w = obj ? 300 : g.k === 'p' ? 300 : 400, h = obj ? 300 : g.k === 'p' ? 356 : 236;

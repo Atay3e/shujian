@@ -9,7 +9,8 @@ export const BOX = { S: 480, WALL: 16, IN: 448, D: 150 };
 // 每种东西最多放几件；每件占多少「体积」（盒子算 100）。纸做的又薄又平，按面积折一半；小物件有厚度，按面积算足再加高度
 export const LIMITS = { e: 1, p: 2, c: 3, o: 4, s: 6 };
 export const KIND_NAME = { e: '贺卡', p: '拍立得', c: '券卡', o: '小物件', s: '贴纸' };
-export const OBJECTS = { bear: ['小熊', 112, 13], candle: ['香薰蜡烛', 92, 10], globe: ['雪球', 100, 12], cocoa: ['热可可', 106, 11], ginger: ['姜饼人', 100, 9], bell: ['铃铛', 92, 10], snowman: ['雪人', 96, 11], bauble: ['彩球', 88, 9], gift: ['小礼盒', 100, 12] };
+// 小物件：Poly Haven 的 CC0 写实模型，本机 Blender 渲染（来源见 素材/来源.md）。[名字, 在盒子里的边长, 体积]
+export const OBJECTS = { camera: ['相机', 120, 12], ukulele: ['尤克里里', 132, 12], boombox: ['收录机', 132, 14], clock: ['闹钟', 100, 11], watch: ['怀表', 92, 8], lantern: ['提灯', 112, 11], elephant: ['木雕小象', 104, 11], duck: ['小黄鸭', 96, 10], gnome: ['花园小矮人', 108, 11], cake: ['草莓蛋糕', 108, 11], suitcase: ['旅行箱', 120, 14], wine: ['红酒', 116, 10] };
 export const FILLERS = { kraft: ['牛皮色', ['#c9a877', '#b8935f', '#dcc095']], cream: ['奶白', ['#efe4cd', '#e2d3b6', '#faf3e3']], red: ['圣诞红', ['#b3312a', '#96241f', '#cf5046']], green: ['松绿', ['#2f6a4a', '#23523a', '#4a8a66']], mix: ['红绿白', ['#b3312a', '#2f6a4a', '#efe4cd']] };
 export const PATTERNS = { plain: '素色', stripe: '条纹', dots: '圆点', plaid: '格子', stars: '星星' };
 export const WRAP_COLORS = ['#b3312a', '#1f4a37', '#c3a67f', '#f3ead6', '#7a1f2b', '#2b2521', '#d8a23a'];
@@ -37,7 +38,7 @@ export function specOf(it) {
   if (it.k === 'e') return { w: 200, h: 274, vol: 18, layer: 0 };
   if (it.k === 'p') return { w: 120, h: 142, vol: 6, layer: 1 };
   if (it.k === 'c') return { w: 168, h: 99, vol: 5, layer: 1 };
-  if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.bear; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
+  if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.camera; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
   return { w: 62, h: 62, vol: 0, layer: 3 };
 }
 export const volOf = (items) => items.reduce((s, it) => s + specOf(it).vol, 0);
@@ -96,7 +97,7 @@ export function giftThumb(g, scale, ctx) {
   const inner = giftEl(g, ctx); inner.style.transform = `scale(${scale})`; box.appendChild(inner);
   requestAnimationFrame(() => paintFoils(box, false)); return box;
 }
-export const objectSrc = (id) => `assets/objects/${OBJECTS[id] ? id : 'bear'}.webp`;
+export const objectSrc = (id) => `assets/objects/${OBJECTS[id] ? id : 'camera'}.webp`;
 // 点开看一件：放大到屏幕中间。券卡可以刮，拍立得会慢慢显影，小物件轻轻晃
 export function openGift(root, g, ctx = {}) {
   const m = el('div', 'gift-modal', root), obj = g.k === 'o', w = obj ? 300 : g.k === 'p' ? 300 : 400, h = obj ? 300 : g.k === 'p' ? 356 : 236;
@@ -155,15 +156,29 @@ export class Parcel {
     this.tag = el('div', 'pc-tag', this.top); el('i', '', this.tag).textContent = 'To'; this.tagName = el('b', '', this.tag);
     this.deco = el('div', 'lid-deco', this.top);
     this.bow = el('div', 'pc-bow', this.top); this.bow.innerHTML = BOW;
+    this.anchor = el('i', 'bow-anchor', this.top);
     this.o = {}; this.items = []; this.sel = null; this.closed = false; this.busy = false;
     this._view(0, 0); this._lid(0, 0); this._vars(0, 0); this.lid.style.visibility = 'hidden';
     this.update(o); this._bind();
   }
-  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); this._cull(); }
+  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); this._cull(); this._bowFly(); }
   // 盖子盖严、又是从正上方看的时候，盒壁和盒底反正看不见，干脆不画（有的屏幕缩放比例下，浏览器会把盒壁错排到盖子上面，露出一条暗边）
   _cull() { this.rig.classList.toggle('cull', this.lid.style.visibility !== 'hidden' && (this._lz || 0) < 1 && (this._lo ?? 1) > 0.99 && (this.ax || 0) < 0.5); }
-  _lid(z, a) { this._lz = z; this._lo = a; this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); this._cull(); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
-  _vars(rp, bp) { this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); }
+  _lid(z, a) { this._lz = z; this._lo = a; this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); this._cull(); this._bowFly(); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
+  _vars(rp, bp) { this._bp = bp; this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); this._bowFly(); }
+  // 蝴蝶结有两张图：正上方看的那张平贴在盒面上；镜头一斜，就换成斜着看的那张。
+  // 斜的那张不放在 3D 盒子里（放进去飘带会被盒盖切掉），而是每帧量出「结」在屏幕上的位置，把图贴在那儿
+  _bowFly() {
+    if (!this.anchor) return;
+    const f = clamp((this.ax || 0) / 56), layer = this.el.parentNode, lidOn = this.lid.style.visibility !== 'hidden';
+    this.bow.style.opacity = 1 - clamp(f * 2.6);
+    if (f <= 0.02 || !layer || !lidOn) { if (this.fly) this.fly.style.display = 'none'; return; }
+    if (!this.fly || this.fly.parentNode !== layer) { if (this.fly) this.fly.remove(); this.fly = el('div', 'bow-fly', layer); el('i', 'bow-ink side', this.fly); }
+    const a = this.anchor.getBoundingClientRect(), L = layer.getBoundingClientRect(), ps = parseFloat(this.el.style.getPropertyValue('--ps')) || 1;
+    this.fly.style.setProperty('--rib', this.rig.style.getPropertyValue('--rib'));
+    this.fly.style.display = ''; this.fly.style.opacity = clamp(f * 2.6 - 0.35) * (this._lo ?? 1);
+    this.fly.style.transform = `translate(${a.left - L.left}px, ${a.top - L.top}px) scale(${ps * 1.1 * (this._bp ?? 1)})`;
+  }
   update(o) {
     this.o = { ...this.o, ...o }; o = this.o; const b = (this.box = o.box || (o.box = { ...BOX_DEFAULTS }));
     const rib = okHex(b.r, BOX_DEFAULTS.r), wrap = wrapBg(b).color, s = this.rig.style;
@@ -247,7 +262,7 @@ export class Parcel {
   }
   _confetti() { const cols = ['#b3312a', '#e2c273', '#1f5a41', '#fff6e0', this.rig.style.getPropertyValue('--rib')];
     for (let i = 0; i < 40; i++) { const c = el('i', 'pc-confetti', this.el), a = (i / 40) * TAU + Math.random() * 0.5, d = 190 + Math.random() * 220; c.style.cssText = `background:${cols[i % 5]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 90}px;--rot:${(Math.random() - 0.5) * 900}deg;width:${6 + Math.random() * 7}px;height:${10 + Math.random() * 9}px;animation-delay:${0.25 + Math.random() * 0.15}s`; setTimeout(() => c.remove(), 2200); } }
-  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translateY(${t * 50}px) scale(${1 - 0.08 * t})`; }, { ease: ease.inCubic }); this.el.remove(); }
+  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translateY(${t * 50}px) scale(${1 - 0.08 * t})`; }, { ease: ease.inCubic }); if (this.fly) this.fly.remove(); this.el.remove(); }
 }
 
 // 选一张照片 → 裁成正方形、压小（照片是写在链接里的，太大链接会长得发不出去）

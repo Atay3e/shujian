@@ -3,9 +3,12 @@ import { rng, clamp, ease, TAU } from '../core.js';
 
 // 三套颜色，由种子挑：从最暗的底色到最亮的笔尖
 const PALS = [
-  { c: ['#1c4420', '#34701f', '#6fa826', '#b9d936', '#f0f48c'], line: '#f7f07a', trunk: ['#4a2f1c', '#6b4526'] },
-  { c: ['#6d5148', '#b8958a', '#ecd2c2', '#fbeee3', '#ffffff'], line: '#ffe8ae', trunk: ['#5b4130', '#80603f'] },
-  { c: ['#5e3f10', '#a9781c', '#e2ae34', '#f7d96e', '#fff4c4'], line: '#fff2b6', trunk: ['#4c3420', '#725231'] },
+  { name: '青柠', c: ['#1c4420', '#34701f', '#6fa826', '#b9d936', '#f0f48c'], line: '#f7f07a', trunk: ['#4a2f1c', '#6b4526'] },
+  { name: '松绿', c: ['#12281b', '#1d4a30', '#2f6f45', '#5a9a62', '#a7cf93'], line: '#ffe9a0', trunk: ['#3d2616', '#5e3c22'] },
+  { name: '雪白', c: ['#3d4d42', '#8ea393', '#d4dfd3', '#f1f5ee', '#ffffff'], line: '#ffe58a', trunk: ['#4a3626', '#6a4d36'] },
+  { name: '奶白', c: ['#6d5148', '#b8958a', '#ecd2c2', '#fbeee3', '#ffffff'], line: '#ffe8ae', trunk: ['#5b4130', '#80603f'] },
+  { name: '暖金', c: ['#5e3f10', '#a9781c', '#e2ae34', '#f7d96e', '#fff4c4'], line: '#fff2b6', trunk: ['#4c3420', '#725231'] },
+  { name: '酒红', c: ['#3d0f14', '#6e1a22', '#a4262b', '#d15a4e', '#f2a892'], line: '#ffe0a0', trunk: ['#3a2418', '#5a3a26'] },
 ];
 
 // 一笔的「印章」：一把刷毛拖出来的痕迹（很多条粗细深浅不一的细线，头重尾轻）
@@ -54,11 +57,37 @@ export function brushTree(seed, o = {}) {
   const stars = []; for (let i = 0; i < r.int(6, 10); i++) { const p = line[r.int(30, 250)]; if (p[2] > -0.1) stars.push({ x: p[0] + r.range(-6, 6), y: p[1] + r.range(-6, 6), R: r.range(6, 11), rot: r.range(0, TAU), t0: 0.78 + r() * 0.16 }); }
   const dots = []; for (let i = 0; i < r.int(70, 110); i++) { const y = r.range(topY - 30, baseY + 30), s = clamp((y - topY) / H, 0, 1), sd = r.sign(); dots.push({ x: sx(y) + sd * (wide * s + 12) * r.range(0.2, 1.3), y, R: r.range(0.7, 2.3), a: r.range(0.3, 0.95), t0: r.range(0.3, 0.95) }); }
   const starPts = []; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = (k % 2 ? 11 : 25) * r.range(0.9, 1.1); starPts.push([Math.cos(a) * q, Math.sin(a) * q]); }
+  const wrapKind = r.pick(['line', 'tinsel', 'tinsel', 'both']);
+  const F = { line: wrapKind !== 'tinsel', tinsel: wrapKind !== 'line', bow: r() < 0.4, orn: r.pick(['none', 'balls', 'balls', 'glass', 'canes', 'mixed']), gifts: r() < 0.55 };
+  const tins = []; if (F.tinsel) for (let i = 8; i < line.length; i += 2) { const [x, y, z] = line[i]; if (z < -0.1) continue; const turn = Math.floor((i / 260) * turns); for (let k = 0; k < 2; k++) tins.push({ x: x + r.range(-5, 5), y: y + r.range(-4, 6), ang: r.range(0, TAU), L: r.range(16, 28), W: r.range(7, 11), k: r.int(0, 2), a: r.range(0.6, 0.95), col: turn % 2 ? '#f3dc8c' : '#fffdf4', i }); }
+  const orns = []; if (F.orn !== 'none') { const pool = hang.slice(), want = r.int(6, 11); for (let i = pool.length - 1; i > 0; i--) { const j = r.int(0, i); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    for (const p of pool) { if (orns.length >= want) break; if (orns.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 46)) orns.push({ x: p.x, y: p.y - r.range(4, 24), R: r.range(6, 9.5), kind: F.orn === 'mixed' ? r.pick(['ball', 'glass', 'cane']) : { balls: 'ball', glass: 'glass', canes: 'cane' }[F.orn], c: r.pick(['#c8352e', '#e9c877', '#fffaf0']), rot: r.range(-0.5, 0.5), t0: 0.76 + orns.length * 0.015 }); } }
+  const boxes = F.gifts ? [-1, 1, r.sign() * 1.9].slice(0, r.int(2, 3)).map((sd) => ({ dx: sd * r.range(46, 62), w: r.range(34, 46), h: r.range(26, 36), c: r.pick(['#b3312a', '#2f6a4a', '#f3ead6']), rot: r.range(-0.1, 0.1) })) : [];
+  const traits = [P.name, F.tinsel ? '缠彩带' : '绕亮线', F.bow ? '顶上蝴蝶结' : '', { none: '', balls: '挂彩球', glass: '挂玻璃球', canes: '挂拐杖糖', mixed: '挂满小东西' }[F.orn], F.gifts ? '树下有礼物' : ''].filter(Boolean);
   const topX = sx(topY);
 
   function star5(g, x, y, R, rot) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = rot + (k * Math.PI) / 5, q = k % 2 ? R * 0.44 : R; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
   function dab(g, d, p, col) { g.save(); g.translate(d.x, d.y); g.rotate(d.ang); g.globalAlpha = d.a * clamp(p * 1.6); g.drawImage(stamp(col, d.k), -d.L * 0.12, -d.W / 2, d.L * (0.25 + 0.75 * ease.outCubic(p)), d.W); g.restore(); }
 
+  function ornDraw(g, o, sc) {
+    g.save(); g.translate(o.x, o.y); g.rotate(o.rot); g.scale(sc, sc);
+    if (o.kind === 'cane') { g.lineCap = 'round'; g.lineWidth = 4.6; const pth = () => { g.beginPath(); g.moveTo(0, 13); g.lineTo(0, -6); g.arc(5, -6, 5, Math.PI, 0); }; g.strokeStyle = '#fffaf0'; pth(); g.stroke(); g.strokeStyle = '#c8352e'; g.setLineDash([4, 4]); pth(); g.stroke(); g.setLineDash([]); }
+    else if (o.kind === 'glass') { g.fillStyle = 'rgba(255,255,255,.16)'; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1.2; g.beginPath(); g.arc(0, 0, o.R * 1.25, 0, TAU); g.fill(); g.stroke(); g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.6; g.beginPath(); g.arc(0, 0, o.R * 0.85, Math.PI * 1.05, Math.PI * 1.5); g.stroke(); }
+    else { g.fillStyle = o.c; g.beginPath(); g.arc(0, 0, o.R, 0, TAU); g.fill(); g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.arc(1.2, 1.6, o.R * 0.92, 0.1, Math.PI * 0.9); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-o.R * 0.35, -o.R * 0.4, o.R * 0.3, o.R * 0.2, -0.6, 0, TAU); g.fill(); }
+    g.restore();
+  }
+  function bowDraw(g, e) {
+    g.save(); g.translate(topX, topY + 18); g.scale(e, e); g.fillStyle = '#b3261f';
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(d * 14, -22, d * 40, -20, d * 34, 2); g.bezierCurveTo(d * 30, 16, d * 10, 10, 0, 0); g.fill(); g.beginPath(); g.moveTo(0, 2); g.quadraticCurveTo(d * 12, 20, d * 20, 36); g.lineTo(d * 8, 30); g.closePath(); g.fill(); }
+    g.fillStyle = '#7a1a16'; g.beginPath(); g.arc(0, 1, 5.5, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * 22, -9, 9, 4, d * 0.4, 0, TAU); g.fill(); }
+    g.restore();
+  }
+  function boxDraw(g, b, gy, p) {
+    g.save(); g.translate(sx(baseY) + b.dx, gy - 2); g.rotate(b.rot); g.globalAlpha = clamp(p * 2); const h = b.h * ease.outBack(p);
+    g.fillStyle = b.c; g.fillRect(-b.w / 2, -h, b.w, h); g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(-b.w / 2, -h, b.w * 0.26, h);
+    g.fillStyle = '#e2c273'; g.fillRect(-3, -h, 6, h); g.fillRect(-b.w / 2, -h * 0.62, b.w, 5); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(d * 7, -h - 4, 7, 4.5, d * 0.5, 0, TAU); g.fill(); }
+    g.restore();
+  }
   function draw(g, t, env = {}) {
     g.clearRect(0, 0, 600, 840);
     const gy = env.ground != null ? env.ground + 8 : baseY + 46;
@@ -74,11 +103,14 @@ export function brushTree(seed, o = {}) {
     g.globalAlpha = 1;
     // 亮线：只画绕到正面的那一段，画两遍（宽的发光、细的实线）
     const pl = clamp((t - 0.6) / 0.3);
-    if (pl > 0) {
+    if (pl > 0 && F.line) {
       const n = Math.floor(line.length * pl); g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = P.line;
       for (const [w, a] of [[7, 0.16], [1.5, 0.95]]) { g.lineWidth = w; g.globalAlpha = a; g.beginPath(); let on = false; for (let i = 0; i < n; i++) { const [x, y, z] = line[i]; if (z > -0.12) { if (on) g.lineTo(x, y); else { g.moveTo(x, y); on = true; } } else on = false; } g.stroke(); }
       g.restore();
     }
+    if (F.tinsel && pl > 0) { const lim = line.length * pl; for (const q of tins) { if (q.i > lim) break; dab(g, q, 1, q.col); } g.globalAlpha = 1; }
+    for (const o2 of orns) { const p = clamp((t - o2.t0) / 0.07); if (p > 0) { g.globalAlpha = 1; ornDraw(g, o2, ease.outBack(p)); } }
+    if (boxes.length) { const pb = clamp((t - 0.82) / 0.14); if (pb > 0) for (const b of boxes) boxDraw(g, b, gy, pb); g.globalAlpha = 1; }
     for (const d of dots) { const p = clamp((t - d.t0) / 0.06); if (p <= 0) continue; g.globalAlpha = d.a * p; g.fillStyle = '#fffdf2'; g.beginPath(); g.arc(d.x, d.y, d.R, 0, TAU); g.fill(); }
     for (const s of stars) { const p = clamp((t - s.t0) / 0.06); if (p <= 0) continue; g.globalAlpha = p; g.fillStyle = '#ffe566'; star5(g, s.x, s.y, s.R * ease.outBack(p), s.rot); g.fill(); g.globalAlpha = p * 0.6; g.fillStyle = '#fffbd0'; star5(g, s.x - 0.8, s.y - 0.8, s.R * 0.45, s.rot); g.fill(); }
     // 树顶那颗星：手画的，边不齐
@@ -89,7 +121,8 @@ export function brushTree(seed, o = {}) {
       g.shadowBlur = 0; g.globalAlpha = 0.5; g.fillStyle = '#fff7cf'; g.beginPath(); starPts.forEach(([x, y]) => g.lineTo(x * 0.5 - 2, y * 0.5 - 2)); g.closePath(); g.fill();
       g.restore();
     }
+    if (F.bow && ps > 0) { g.globalAlpha = 1; bowDraw(g, ease.outBack(ps)); }
     g.globalAlpha = 1;
   }
-  return { draw, hang, shape: { top: topY, base: baseY, wide, pow: 0.85, rigid: true, star: { x: topX, y: topY - 8 } }, idle: false, tilt: false, grow: 3.6 };
+  return { draw, hang, traits, shape: { top: topY, base: baseY, wide, pow: 0.85, rigid: true, star: { x: topX, y: topY - 8 } }, idle: false, tilt: false, grow: 3.6 };
 }
