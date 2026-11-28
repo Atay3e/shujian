@@ -2,7 +2,7 @@
 import { tween, wait, ease, el, clamp, clock, rng, isCJK } from './core.js';
 import { linerURL } from './envelope.js';
 import { decoURL } from './deco.js';
-import { Parcel, giftThumb, wrapSample, pickPhoto, WRAPS, RIBBONS, COUPON_STYLES, COUPON_IDEAS, MAX_GIFTS, BOX_DEFAULTS, BOX_STICKERS } from './parcel.js';
+import { Parcel, placeNew, canAdd, volOf, countOf, specOf, pickPhoto, paintWrap, fillerURL, objectSrc, LIMITS, KIND_NAME, OBJECTS, FILLERS, PATTERNS, WRAP_COLORS, RIBBON_COLORS, COUPON_STYLES, COUPON_IDEAS, BOX_DEFAULTS } from './parcel.js';
 import { Stage } from './stage.js';
 import { THEMES, MSG_FONTS, themeById, BULBS, DECOS, TREES } from './themes.js';
 import { DEFAULTS, seedOf, PENS } from './card.js';
@@ -14,7 +14,9 @@ import { makeLink, parseDate, fmtDate } from './share.js';
 import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
-const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['box', '包裹'], ['send', '寄出']];
+// 三章八步：先做贺卡，再装进包裹，最后寄出
+const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['pack', '装箱'], ['wrap', '包装'], ['send', '寄出']];
+const CHAPS = [['贺卡', 4], ['包裹', 3], ['寄出', 1]];
 // 面板上的小样只用缩略图，整张大图只在卡片真的用到时才加载
 const thumbOf = (src) => src.replace('assets/paper/', 'assets/thumb/paper-');
 export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'winter', stamped: false, ev: '', ln: '', adv: false };
@@ -34,11 +36,13 @@ export function startStudio(root, st) {
   applySeal(); env.setDate(parseDate(st.date));
 
   // —— 外壳 ——
-  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 07</i></span><button class="btn pri next" type="button"></button></div>`;
+  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><button class="btn back" type="button" aria-label="上一步"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg></button><span class="step"><b></b><i>/ 08</i></span><button class="btn pri next" type="button"></button></div>`;
   const tabsEl = panel.querySelector('.tabs'), panes = panel.querySelector('.panes');
   const tabBtn = {}, pane = {};
+  let chapEl = null, chapLeft = 0, chapI = 0;
   TABS.forEach(([id, label], i) => {
-    const b = (tabBtn[id] = el('button', '', tabsEl)); b.type = 'button'; b.innerHTML = `<em>${i + 1}</em><span>${label}</span>`; b.onclick = () => go(id);
+    if (!chapEl || chapLeft === 0) { const [name, n] = CHAPS[chapI++]; chapEl = el('div', 'chap', tabsEl); el('b', '', chapEl).textContent = name; chapEl = el('div', 'chap-steps', chapEl); chapLeft = n; } chapLeft--;
+    const b = (tabBtn[id] = el('button', '', chapEl)); b.type = 'button'; b.innerHTML = `<span>${label}</span>`; b.onclick = () => go(id);
     pane[id] = el('section', 'pane', panes);
   });
   const tr = el('div', 'float tr', root);
@@ -95,7 +99,7 @@ export function startStudio(root, st) {
     await card.ungrow(0.28);
     if (tok !== regrowTok) return;
     change && change();
-    card.data.to = st.to; card.data.v = st.v; card.data.sk = st.sk || '';
+    card.data.to = st.to; card.data.v = st.v;
     card.setText(); card.buildTree(); env.setName(st.to); applySeal();
     await card.play({ speed: 0.6, nameDur: 0.5, onName: () => audio.sfx('write', { dur: 0.5 }), onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() });
     if (tok === regrowTok) { paintThumbs(); rp.forEach((f) => f()); paintWhy(); }
@@ -126,7 +130,6 @@ export function startStudio(root, st) {
   pane.deco.innerHTML = `
     <div class="field"><button class="btn wide dice" id="d-rand" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg>随机搭配</button></div>
     <div class="field"><label>树</label><div id="d-tr"></div></div>
-    <div class="field"><label>站姿</label><div id="d-sk"></div></div>
     <div class="field"><label>底色</label><div id="d-pc"></div></div>
     <div class="field"><label>垂花</label><div id="d-gt"></div></div>
     <div class="field"><label>雪地</label><div id="d-gb"></div></div>
@@ -161,8 +164,6 @@ export function startStudio(root, st) {
     const c = el('canvas', '', sm); c.width = 150; c.height = 210;
     try { const tree = t.make(seedOf(st), (st.to || '').trim(), isDark(), '#1f3327'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 }); c.getContext('2d').drawImage(off, 55, 120, 490, 686, 0, 0, 150, 210); } catch (e) { /* 小样画不出来不影响选 */ }
   } })), 'tr', () => regrow(), treeOf));
-  // 站姿：往左歪、站直、往右歪。没选过就是名字定的那一种
-  rp.push(tileRow(pane.deco.querySelector('#d-sk'), 'dots', () => [['l', '往左'], ['c', '站直'], ['r', '往右']].map(([v, label]) => ({ v, label, sample: (sm) => { sm.classList.add('lean', v); el('i', '', sm); } })), 'sk', () => regrow(), () => st.sk || (card.gene ? card.gene.lean : 'c')));
   // 底色：纸样。第一块是模板自己的纸
   const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${thumbOf(card.theme.paper.img)})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
   // 垂花、雪地：直接看图选。白色的两款只在深色纸上有
@@ -182,8 +183,8 @@ export function startStudio(root, st) {
   const rnd = (a) => a[Math.floor(Math.random() * a.length)];
   pane.deco.querySelector('#d-rand').onclick = () => {
     const dk = isDark();
-    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']), sk: rnd(['l', 'c', 'r']) });
-    for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf', 'sk']) card.data[k] = st[k];
+    Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || !WHITE_DECO.includes(k)))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush'])});
+    for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf']) card.data[k] = st[k];
     card.applyTheme(); rp.forEach((f) => f()); save(); audio.unlock(); audio.sfx('paper'); regrow();
   };
 
@@ -396,9 +397,10 @@ export function startStudio(root, st) {
   // —— 换页签：舞台跟着摆 ——
   let cur = null, busy = false, pendingTab = null;
   const stepNo = panel.querySelector('.foot .step b'), nextBtn = panel.querySelector('.foot .next');
+  const backBtn = panel.querySelector('.foot .back'); backBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i > 0) go(TABS[i - 1][0]); };
   nextBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i < TABS.length - 1) go(TABS[i + 1][0]); else pane.send.querySelector('#x-copy').click(); };
   flip.onclick = async () => { if (busy || stage.inEnv) return; busy = true; audio.unlock(); stk.select(null); if (card.open < 0.5) await stage.openCard(); else await stage.closeCard(); paintFlip(); busy = false; };
-  const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'box' || cur === 'send' ? 'none' : ''; };
+  const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || ['seal', 'pack', 'wrap', 'send'].includes(cur) ? 'none' : ''; };
   async function go(id) {
     if (id === cur && !busy) return;
     if (busy) { pendingTab = id; return; }
@@ -406,73 +408,106 @@ export function startStudio(root, st) {
     cur = id; st._tab = id;
     const idx = TABS.findIndex(([k]) => k === id);
     TABS.forEach(([k], i) => { tabBtn[k].classList.toggle('on', k === id); tabBtn[k].classList.toggle('done', i < idx); pane[k].classList.toggle('on', k === id); });
-    stepNo.textContent = '0' + (idx + 1); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '复制链接';
+    stepNo.textContent = '0' + (idx + 1); backBtn.disabled = idx === 0; tabsEl.querySelectorAll('.chap').forEach((c) => c.classList.toggle('on', !!c.querySelector('button.on'))); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '复制链接';
     panes.scrollTop = 0; stk.select(null);
     stage.tiltAmt = id === 'stick' ? 0 : 0.75; if (id !== 'stick' && pen >= 0) { pen = -1; setPen(); }
     layout(); paintFlip();
-    const wantEnv = id === 'seal' || id === 'box' || id === 'send';
-    boxLayer.classList.toggle('on', id === 'box'); stage.rig.style.opacity = id === 'box' ? 0 : ''; if (id === 'box') syncBox();
+    const boxed = id === 'pack' || id === 'wrap' || id === 'send', wantEnv = id === 'seal' || boxed;
+    if (!boxed) { boxLayer.classList.remove('on'); stage.rig.style.opacity = ''; }
     if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }
     else if (!wantEnv && stage.inEnv) { await stage.release(); }
+    if (boxed) {
+      if (!st.stamped) await stamp();                       // 信要先封好才能放进盒子
+      const first = !boxLayer.classList.contains('on'); boxLayer.classList.add('on'); stage.rig.style.opacity = 0; syncBox();
+      if (id === 'pack') { if (pc.closed) pc.setClosed(false); if (first) pc.el.classList.add('in'); }
+      else if (!pc.closed) { if (id === 'wrap') await pc.seal(); else pc.setClosed(true); }
+    }
     if (id === 'letter') await stage.openCard();
     else if (id === 'card' || id === 'deco') await stage.closeCard();
-    if (id === 'send') { if (!st.stamped) await stamp(); await refreshLink(); }
+    if (id === 'send') await refreshLink();
     if (id === 'letter') paintFont();
     paintFlip(); refreshCount(); busy = false;
     if (pendingTab && pendingTab !== cur) go(pendingTab);
   }
 
-  // —— 包裹：包装纸、丝带、邮票，和放进去的小礼物。舞台上直接看得到包好的样子，点蝴蝶结可以试拆 ——
-  st.box = st.box && st.box.p ? st.box : { ...BOX_DEFAULTS }; st.gifts = Array.isArray(st.gifts) ? st.gifts : [];
-  pane.box.innerHTML = `
-    <div class="field"><label>包装纸</label><div id="b-wrap"></div></div>
-    <div class="field"><label>丝带</label><div id="b-rib"></div></div>
-    <div class="field"><label>贴在包裹上<span class="count" id="b-kc"></span></label><div class="tray mini" id="b-stk"></div></div>
-    <div class="field inline"><label>贴一枚树邮票</label><button class="switch" id="b-stamp" type="button" role="switch" aria-label="贴一枚树邮票"><i></i></button></div>
-    <div class="field"><label>放进包裹<span class="count" id="g-count"></span></label><div class="row g-add"><button class="btn" id="g-add-c" type="button">加一张券卡</button><button class="btn" id="g-add-p" type="button">加一张拍立得</button></div><div id="g-list"></div></div>`;
-  const boxLayer = el('div', 'parcel-layer', stageEl); let pc = null;
-  const names = () => ({ to: (st.to || '').trim(), from: (st.from || '').trim() });
-  function syncBox() {
-    const o = { box: st.box, to: names().to, tree: card.tree, paper: st.pc || card.theme.paper.base, peek: st.gifts };
-    if (pc && !pc.opened) pc.update(o); else { boxLayer.innerHTML = ''; pc = new Parcel(o); boxLayer.appendChild(pc.el); pc.bow.classList.add('pulse'); pc.el.addEventListener('click', async () => { if (pc.opened) return; audio.unlock(); await pc.open(); await wait(1.2); syncBox(); }); }
-    pc.fit(boxLayer);
+  // —— 包裹 ——
+  // 装箱：盒子是打开的，底下垫拉菲草，自己把东西摆进去（点一下就落进盒子，可以拖着挪，拖出盒子就拿走）
+  // 包装：盖上盖子、缠丝带（3D 动画），再给盒面挑颜色、贴装饰
+  st.box = st.box && st.box.c ? { ...BOX_DEFAULTS, ...st.box, k: Array.isArray(st.box.k) ? st.box.k : [] } : { ...BOX_DEFAULTS, k: [] };
+  st.items = Array.isArray(st.items) && st.items.some((i) => i.k === 'e') ? st.items : [{ k: 'e', x: 224, y: 226, r: -4 }];
+  const IN_STK = ['holly', 'cane', 'ginger', 'bell', 'star', 'mitten', 'snowman', 'wreath', 'gift', 'cone'];
+  pane.pack.innerHTML = `
+    <div class="meter"><div class="mt-top"><span>盒子装了</span><b id="p-pct"></b></div><div class="mt-bar"><i id="p-bar"></i></div><div class="mt-list" id="p-list"></div></div>
+    <div class="field"><label>垫在盒底</label><div id="p-fill"></div></div>
+    <div class="field"><label>放进去</label><div class="row adders"><button class="btn" id="p-add-c" type="button">一张券卡</button><button class="btn" id="p-add-p" type="button">一张拍立得</button></div><div id="p-edit"></div></div>
+    <div class="field"><label>小物件<span class="count" id="p-oc"></span></label><div class="tray objs" id="p-objs"></div></div>
+    <div class="field"><label>贴纸<span class="count" id="p-sc"></span></label><div class="tray mini" id="p-stk"></div></div>`;
+  pane.wrap.innerHTML = `
+    <div class="field"><label>包装纸</label><div class="swatches" id="w-color"></div><div id="w-pat"></div></div>
+    <div class="field"><label>丝带</label><div class="swatches" id="w-rib"></div></div>
+    <div class="field inline"><label>吊牌</label><button class="switch" id="w-tag" type="button" role="switch" aria-label="吊牌"><i></i></button></div>
+    <div class="field inline"><label>树邮票</label><button class="switch" id="w-stamp" type="button" role="switch" aria-label="树邮票"><i></i></button></div>
+    <div class="field"><label>贴在盒面<span class="count" id="w-kc"></span></label><div class="tray mini" id="w-stk"></div></div>
+    <div class="field"><button class="btn wide" id="w-reopen" type="button">重新打开盒子</button></div>`;
+  const boxLayer = el('div', 'parcel-layer', stageEl);
+  const pctx = () => { const e = themeById(st.ev || card.theme.id).env; return { to: (st.to || '').trim(), from: (st.from || '').trim(), env: { base: e.base, img: e.img ? thumbOf(e.img) : '' }, seal: (SEAL_COLORS[sealColor()] || SEAL_COLORS.wine).base }; };
+  const editEl = pane.pack.querySelector('#p-edit');
+  const pc = new Parcel({ box: st.box, items: st.items, ctx: pctx(), tree: card.tree, paper: st.pc || card.theme.paper.base, editable: true,
+    onChange: () => save(), onSelect: (it) => paintEdit(it), onRemove: (it) => { st.items.splice(st.items.indexOf(it), 1); pc.setItems(st.items); paintMeter(); paintEdit(null); save(); } });
+  boxLayer.appendChild(pc.el);
+  // 手机上面板是从底下盖上来的：盒子只用面板上方那一块
+  const fitBox = () => { if (!boxLayer.isConnected) return; const mobile = window.innerWidth <= 820; boxLayer.style.top = mobile ? '40px' : ''; boxLayer.style.bottom = mobile ? panel.offsetHeight + 'px' : ''; pc.fit(boxLayer, mobile ? 0.9 : 0.74); };
+  window.addEventListener('resize', fitBox);
+  const syncBox = () => { pc.update({ box: st.box, ctx: pctx(), tree: card.tree, paper: st.pc || card.theme.paper.base }); pc.setItems(st.items); fitBox(); };
+  function paintMeter() {
+    const v = volOf(st.items); pane.pack.querySelector('#p-pct').textContent = v + '%'; pane.pack.querySelector('#p-bar').style.width = v + '%';
+    const list = pane.pack.querySelector('#p-list'); list.innerHTML = ''; for (const k of ['e', 'p', 'c', 'o']) { const sp = el('span', countOf(st.items, k) >= LIMITS[k] ? 'full' : '', list); sp.textContent = `${KIND_NAME[k]} ${countOf(st.items, k)} / ${LIMITS[k]}`; }
+    pane.pack.querySelector('#p-oc').textContent = `${countOf(st.items, 'o')} / ${LIMITS.o}`; pane.pack.querySelector('#p-sc').textContent = `${countOf(st.items, 's')} / ${LIMITS.s}`;
+    pane.pack.querySelector('#p-add-c').disabled = !canAdd(st.items, { k: 'c' }); pane.pack.querySelector('#p-add-p').disabled = !canAdd(st.items, { k: 'p' });
   }
-  window.addEventListener('resize', () => { if (pc && boxLayer.isConnected) pc.fit(boxLayer); });
-  const boxTiles = (sel, kind, opts, key) => { const box = pane.box.querySelector(sel); const paint = () => { box.className = 'tiles ' + kind; box.innerHTML = ''; for (const [v, label, sample] of opts) { const b = el('button', 'tile', box); b.type = 'button'; b.setAttribute('aria-label', label); sample(el('span', 'sample', b)); el('span', 'cap', b).textContent = kind === 'papers' ? '' : label; b.classList.toggle('on', st.box[key] === v); b.onclick = () => { st.box[key] = v; paint(); syncBox(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); }; } }; paint(); };
-  boxTiles('#b-wrap', 'envs', Object.entries(WRAPS).map(([k, w]) => [k, w[0], (sm) => wrapSample(sm, k)]), 'p');
-  boxTiles('#b-rib', 'papers', Object.entries(RIBBONS).map(([k, c]) => [k, k, (sm) => { sm.style.background = `linear-gradient(90deg, rgba(0,0,0,.22), rgba(255,255,255,.25) 50%, rgba(0,0,0,.22)), ${c}`; }]), 'r');
-  { const sw = pane.box.querySelector('#b-stamp'); const paint = () => { sw.classList.toggle('on', !!st.box.s); sw.setAttribute('aria-checked', !!st.box.s); }; sw.onclick = () => { st.box.s = st.box.s ? 0 : 1; paint(); syncBox(); save(); audio.sfx('tick'); }; paint(); }
-  { st.box.k = Array.isArray(st.box.k) ? st.box.k : []; const box = pane.box.querySelector('#b-stk'), cnt = pane.box.querySelector('#b-kc'), have = new Set(CATALOG.filter((c) => !c.code).map((c) => c.id));
-    const paint = () => { box.innerHTML = ''; cnt.textContent = `${st.box.k.length} / 4`; BOX_STICKERS.filter((id) => have.has(id)).forEach((id) => { const b = el('button', '', box); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.classList.toggle('on', st.box.k.includes(id));
-      b.onclick = () => { const i = st.box.k.indexOf(id); if (i >= 0) st.box.k.splice(i, 1); else if (st.box.k.length < 4) st.box.k.push(id); else return; paint(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); }; }); };
+  function addItem(it) {
+    if (pc.closed || pc.busy) return false;
+    if (!canAdd(st.items, it)) { say(countOf(st.items, it.k) >= LIMITS[it.k] ? `${KIND_NAME[it.k]}最多放 ${LIMITS[it.k]} 件` : '盒子放不下了'); return false; }
+    placeNew(st.items, it, st.items.length + 3); st.items.push(it); pc.setItems(st.items); pc.dropIn(it); paintMeter(); audio.unlock();
+    if (it.k === 'c' || it.k === 'p') pc.select(it); save(); return true;
+  }
+  // 选中一张券卡或拍立得，就在这里改它上面的字
+  function paintEdit(g) {
+    editEl.innerHTML = ''; if (!g || (g.k !== 'c' && g.k !== 'p')) return;
+    const redraw = () => { pc.setItems(st.items); save(); };
+    const input = (label, key, max) => { const inp = el('input', 'inp sm', editEl); inp.maxLength = max; inp.value = g[key] || ''; inp.setAttribute('aria-label', label); inp.autocomplete = 'off'; inp.spellcheck = false; inp.addEventListener('input', () => { g[key] = inp.value; redraw(); }); return inp; };
+    if (g.k === 'c') {
+      const ideas = el('div', 'chips mini', editEl); let tIn = null;
+      COUPON_IDEAS.forEach((t) => { const c = el('button', 'chip', ideas); c.type = 'button'; c.textContent = t; c.onclick = () => { g.t = t; tIn.value = t; redraw(); }; });
+      tIn = input('券名', 't', 10); input('卡面上的话', 'd', 16);
+      const bar = el('div', 'g-bar', editEl), sws = el('div', 'tiles papers', bar);
+      Object.keys(COUPON_STYLES).forEach((k) => { const b = el('button', 'tile', sws); b.type = 'button'; b.setAttribute('aria-label', COUPON_STYLES[k]); el('span', 'sample cs-' + k, b); b.classList.toggle('on', (g.s || 'cream') === k); b.onclick = () => { g.s = k; redraw(); paintEdit(g); }; });
+      el('span', 'g-lab', bar).textContent = '刮刮乐'; const sw = el('button', 'switch' + (g.sc ? ' on' : ''), bar); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', '刮刮乐'); el('i', '', sw); sw.onclick = () => { g.sc = g.sc ? 0 : 1; sw.classList.toggle('on', !!g.sc); redraw(); };
+    } else {
+      const pick = el('button', 'btn', editEl); pick.type = 'button'; pick.textContent = '换一张照片'; pick.onclick = async () => { const d = await pickPhoto(); if (d) { g.img = d; redraw(); } };
+      input('写在照片下面的话', 'c', 14);
+    }
+    const del = el('button', 'g-del', editEl); del.type = 'button'; del.textContent = '拿出来'; del.onclick = () => { st.items.splice(st.items.indexOf(g), 1); pc.setItems(st.items); paintMeter(); paintEdit(null); save(); };
+  }
+  pane.pack.querySelector('#p-add-c').onclick = () => addItem({ k: 'c', t: COUPON_IDEAS[countOf(st.items, 'c') % COUPON_IDEAS.length], d: '', s: ['cream', 'green', 'kraft', 'red'][countOf(st.items, 'c') % 4], sc: 1 });
+  pane.pack.querySelector('#p-add-p').onclick = async () => { if (!canAdd(st.items, { k: 'p' })) return addItem({ k: 'p' }); const d = await pickPhoto(); if (d) addItem({ k: 'p', img: d, c: '' }); };
+  { const tray = pane.pack.querySelector('#p-objs'); for (const [id, o] of Object.entries(OBJECTS)) { const b = el('button', '', tray); b.type = 'button'; b.title = o[0]; b.setAttribute('aria-label', o[0]); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = objectSrc(id); im.alt = ''; b.onclick = () => addItem({ k: 'o', id }); }
+    const st2 = pane.pack.querySelector('#p-stk'), have = new Set(CATALOG.filter((c) => !c.code).map((c) => c.id)); for (const id of IN_STK.filter((x) => have.has(x))) { const b = el('button', '', st2); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.onclick = () => addItem({ k: 's', id }); } }
+  const optTiles = (box, kind, opts, get, set) => { const paint = () => { box.className = 'tiles ' + kind; box.innerHTML = ''; for (const [v, label, sample] of opts) { const b = el('button', 'tile', box); b.type = 'button'; b.setAttribute('aria-label', label); sample(el('span', 'sample', b)); el('span', 'cap', b).textContent = label; b.classList.toggle('on', get() === v); b.onclick = () => { set(v); paint(); syncBox(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); }; } }; paint(); return paint; };
+  optTiles(pane.pack.querySelector('#p-fill'), 'dots', Object.entries(FILLERS).map(([k, f]) => [k, f[0], (sm) => { sm.style.background = `url(${fillerURL(k)}) center / 220%`; }]), () => st.box.f, (v) => { st.box.f = v; });
+  // 颜色：几个现成的，加一个自己调的
+  const swatches = (box, list, key) => { const paint = () => { box.innerHTML = ''; for (const c of list) { const b = el('button', 'sw', box); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', c); b.classList.toggle('on', st.box[key].toLowerCase() === c); b.onclick = () => { st.box[key] = c; paint(); repaintPat(); syncBox(); save(); audio.sfx('tick'); }; }
+      const lab = el('label', 'sw custom' + (list.includes(st.box[key].toLowerCase()) ? '' : ' on'), box); lab.style.setProperty('--c', st.box[key]); const inp = el('input', '', lab); inp.type = 'color'; inp.value = st.box[key]; inp.setAttribute('aria-label', '自己调颜色'); inp.addEventListener('input', () => { st.box[key] = inp.value; lab.style.setProperty('--c', inp.value); lab.classList.add('on'); box.querySelectorAll('button.sw').forEach((n) => n.classList.remove('on')); repaintPat(); syncBox(); save(); }); }; paint(); };
+  let repaintPat = () => {};
+  repaintPat = optTiles(pane.wrap.querySelector('#w-pat'), 'dots', Object.entries(PATTERNS).map(([k, label]) => [k, label, (sm) => paintWrap(sm, { ...st.box, p: k }, 0.42)]), () => st.box.p, (v) => { st.box.p = v; });
+  swatches(pane.wrap.querySelector('#w-color'), WRAP_COLORS, 'c'); swatches(pane.wrap.querySelector('#w-rib'), RIBBON_COLORS, 'r');
+  for (const [sel, key] of [['#w-tag', 't'], ['#w-stamp', 's']]) { const sw = pane.wrap.querySelector(sel); const paint = () => { sw.classList.toggle('on', !!st.box[key]); sw.setAttribute('aria-checked', !!st.box[key]); }; sw.onclick = () => { st.box[key] = st.box[key] ? 0 : 1; paint(); syncBox(); save(); audio.sfx('tick'); }; paint(); }
+  { const tray = pane.wrap.querySelector('#w-stk'), cnt = pane.wrap.querySelector('#w-kc'), have = new Set(CATALOG.filter((c) => !c.code).map((c) => c.id)), SPOTS = [[398, 398, 9], [92, 316, -11], [404, 214, 14], [96, 420, -6], [300, 92, 6], [404, 318, -4]];
+    const paint = () => { cnt.textContent = `${st.box.k.length} / 6`; }; pc.o.onChange = () => { paint(); save(); };
+    for (const id of IN_STK.filter((x) => have.has(x))) { const b = el('button', '', tray); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.onclick = () => { if (st.box.k.length >= 6) { say('盒面最多贴 6 枚'); return; } const sp = SPOTS[st.box.k.length % 6]; st.box.k.push([id, sp[0], sp[1], sp[2]]); syncBox(); paint(); save(); audio.unlock(); audio.sfx('stick'); }; }
     paint(); }
-  const gList = pane.box.querySelector('#g-list'), gCount = pane.box.querySelector('#g-count'), addC = pane.box.querySelector('#g-add-c'), addP = pane.box.querySelector('#g-add-p');
-  function paintGifts() {
-    gList.innerHTML = ''; gCount.textContent = `${st.gifts.length} / ${MAX_GIFTS}`;
-    addC.disabled = st.gifts.length >= MAX_GIFTS; addP.disabled = st.gifts.length >= MAX_GIFTS || st.gifts.filter((g) => g.k === 'p').length >= 2;
-    st.gifts.forEach((g, i) => {
-      const row = el('div', 'g-edit', gList), pv = el('div', 'g-pv', row);
-      const repaint = () => { pv.innerHTML = ''; pv.appendChild(giftThumb(g, g.k === 'p' ? 0.52 : 0.85, { ...names(), no: i + 1 })); };
-      const changed = () => { repaint(); syncBox(); save(); };
-      const input = (ph, key, max) => { const inp = el('input', 'inp sm', row); inp.maxLength = max; inp.value = g[key] || ''; inp.setAttribute('aria-label', ph); inp.autocomplete = 'off'; inp.spellcheck = false; inp.addEventListener('input', () => { g[key] = inp.value; changed(); }); return inp; };
-      repaint();
-      if (g.k === 'c') {
-        const ideas = el('div', 'chips mini', row); let tIn = null;
-        COUPON_IDEAS.forEach((t) => { const c = el('button', 'chip', ideas); c.type = 'button'; c.textContent = t; c.onclick = () => { g.t = t; tIn.value = t; changed(); }; });
-        tIn = input('券名', 't', 10); input('刮开看到的话', 'd', 26);
-        const bar = el('div', 'g-bar', row), sws = el('div', 'tiles papers', bar);
-        Object.keys(COUPON_STYLES).forEach((k) => { const b = el('button', 'tile', sws); b.type = 'button'; b.setAttribute('aria-label', COUPON_STYLES[k]); el('span', 'sample cs-' + k, b); b.classList.toggle('on', (g.s || 'cream') === k); b.onclick = () => { g.s = k; changed(); paintGifts(); }; });
-        const lab = el('span', 'g-lab', bar); lab.textContent = '刮刮乐'; const sw = el('button', 'switch' + (g.x ? ' on' : ''), bar); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', '刮刮乐'); el('i', '', sw); sw.onclick = () => { g.x = g.x ? 0 : 1; sw.classList.toggle('on', !!g.x); changed(); };
-      } else {
-        const pick = el('button', 'btn', row); pick.type = 'button'; pick.textContent = g.img ? '换一张照片' : '选照片'; pick.onclick = async () => { const d = await pickPhoto(); if (d) { g.img = d; pick.textContent = '换一张照片'; changed(); } };
-        input('写在照片下面的话', 'c', 14);
-      }
-      const del = el('button', 'g-del', row); del.type = 'button'; del.textContent = '拿出来'; del.onclick = () => { st.gifts.splice(i, 1); paintGifts(); syncBox(); save(); };
-    });
-  }
-  addC.onclick = () => { st.gifts.push({ k: 'c', t: COUPON_IDEAS[st.gifts.length % COUPON_IDEAS.length], d: '', s: ['cream', 'green', 'kraft', 'red'][st.gifts.length % 4], x: 1 }); paintGifts(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); };
-  addP.onclick = async () => { const d = await pickPhoto(); if (!d) return; st.gifts.push({ k: 'p', img: d, c: '' }); paintGifts(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); };
-  paintGifts();
+  pane.wrap.querySelector('#w-reopen').onclick = () => go('pack');
+  paintMeter();
 
   // —— 按做一张贺卡的顺序重排各步里的东西 ——
   const fieldOf = (sel) => panel.querySelector(sel).closest('.field');
@@ -487,11 +522,6 @@ export function startStudio(root, st) {
     chipRow(f.querySelector('#f-duo'), [['', 'TA 的名字'], ['1', '两个名字一起']], 'duo', () => regrow());
     let ft = null; fFrom.addEventListener('input', () => { if (st.duo) { clearTimeout(ft); ft = setTimeout(() => regrow(), 420); } }); }
   // 贴画这一步：选中一枚贴纸，就能在里面藏一句悄悄话
-  // 选中了贴纸这一栏才出现；写的时候纸条就在贴纸上方跟着显示，和收信人点开时看到的一样
-  { const f = el('div', 'field note-field off'); f.innerHTML = '<label>悄悄话</label><input class="inp" id="s-note" maxlength="40" autocomplete="off" spellcheck="false">'; fieldOf('#s-pen').before(f);
-    const ni = f.querySelector('#s-note');
-    stk.opt.onSelect = (it) => { f.classList.toggle('off', !it); ni.value = it ? it.d.t || '' : ''; if (it && it.d.t) stk.showNote(it, 0); else stk.hideNote(); };
-    ni.addEventListener('input', () => { const it = stk.sel; if (!it) return; it.d.t = ni.value; stk._apply(it); stk.showNote(it, 0); st.stickers = stk.serialize(); save(); }); }
   const startMusic = () => { window.removeEventListener('pointerdown', startMusic, true); audio.unlock(); audio.music.play(st.music || 'winter', 0.75); };
   window.addEventListener('pointerdown', startMusic, true);
   stage.onFlip = () => paintFlip();

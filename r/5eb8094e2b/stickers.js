@@ -114,7 +114,6 @@ export class Stickers {
     it.body.style.left = -it.bw / 2 + 'px'; it.body.style.top = off - it.bh / 2 + 'px';
     it.body.style.transform = `rotate(${d.r}deg) scale(${d.s * (it.pop || 1)})`;
     it.body.style.setProperty('--inv', 1 / d.s);
-    it.el.classList.toggle('noted', !!d.t);
     if (this._note && this._note.it === it) this._placeNote();
   }
   // 悄悄话：一张小纸条从贴纸上方冒出来。hold 是停多久（毫秒），0 就一直留着

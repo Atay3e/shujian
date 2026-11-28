@@ -3,7 +3,9 @@ import { tween, wait, ease, el, clock, clamp } from './core.js';
 import { Stage } from './stage.js';
 import { audio } from './audio.js';
 import { parseDate } from './share.js';
-import { Parcel, giftShelf, MAX_GIFTS } from './parcel.js';
+import { Parcel, giftShelf, openGift } from './parcel.js';
+import { themeById } from './themes.js';
+import { SEAL_COLORS } from './seal.js';
 
 const ICON = {
   on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
@@ -68,19 +70,26 @@ export function startViewer(root, st, opt = {}) {
     stage.anim({ envY: 0, envA: 1, cardY: 0 }, 1.1, ease.outCubic, 0.15).then(() => { card.el.style.opacity = 1; });
     if (locked()) showLock(); else env.sealBox.classList.add('pulse');
   };
-  const gifts = (st.gifts || []).slice(0, MAX_GIFTS), names = { to: (st.to || '').trim(), from: (st.from || '').trim() };
-  if (st.box && st.box.p) {
+  // 包裹：先是封好的盒子。点一下，镜头斜过来，丝带解开、盖子掀走，回到正上方看见盒子里摆着的东西；
+  // 点贺卡把它拿出来（接下去就是信封那一段），别的小礼物点开看，之后排在贺卡旁边
+  const items = Array.isArray(st.items) ? st.items : [], names = { to: (st.to || '').trim(), from: (st.from || '').trim() };
+  if (st.box && st.box.c && items.some((i) => i.k === 'e')) {
     stage.set({ envY: 70, envA: 0, cardY: 70 }); card.el.style.opacity = 0;
-    const layer = el('div', 'parcel-layer on', root), pc = new Parcel({ box: st.box, to: names.to, tree: card.tree, paper: st.pc || card.theme.paper.base, peek: gifts });
-    layer.appendChild(pc.el); pc.fit(layer); pc.el.classList.add('in');
-    const refit = () => { if (layer.isConnected) pc.fit(layer); else window.removeEventListener('resize', refit); }; window.addEventListener('resize', refit);
-    if (locked()) showLock(); else pc.bow.classList.add('pulse');
-    let busyBox = false;
-    pc.el.addEventListener('click', async () => {
-      if (busyBox) return; audio.unlock(); audio.music.prime(st.music || 'winter');
+    const e = themeById(st.ev || card.theme.id).env, ctx = { ...names, env: { base: e.base, img: e.img ? e.img.replace('assets/paper/', 'assets/thumb/paper-') : '' }, seal: (SEAL_COLORS[st.seal || card.theme.seal] || SEAL_COLORS.wine).base };
+    const layer = el('div', 'parcel-layer on', root); let taken = false;
+    const pc = new Parcel({ box: st.box, items, ctx, tree: card.tree, paper: st.pc || card.theme.paper.base, editable: false,
+      onPick: async (it) => {
+        if (pc.busy || taken) return;
+        if (it.k === 'e') { taken = true; audio.sfx('paper'); await pc.leave(); layer.remove(); enter(); const rest = items.filter((i) => i.k === 'p' || i.k === 'c' || i.k === 'o'); if (rest.length) giftShelf(root, rest, names); }
+        else if (it.k !== 's') openGift(root, it, names);
+      } });
+    pc.setClosed(true); layer.appendChild(pc.el); pc.el.classList.add('in');
+    const refit = () => { if (layer.isConnected) pc.fit(layer, window.innerWidth <= 820 ? 0.6 : 0.72); else window.removeEventListener('resize', refit); }; refit(); window.addEventListener('resize', refit);
+    if (locked()) showLock(); else pc.el.classList.add('pulse');
+    pc.lid.addEventListener('click', () => {
+      if (pc.busy || !pc.closed) return; audio.unlock(); audio.music.prime(st.music || 'winter');
       if (locked()) { audio.sfx('tick'); tween(0.5, (t) => { pc.el.style.marginLeft = Math.sin(t * Math.PI * 5) * (1 - t) * 9 + 'px'; }, { ease: ease.linear }); return; }
-      busyBox = true; await pc.open(); await pc.leave(); layer.remove();
-      enter(); if (gifts.length) giftShelf(root, gifts, names);
+      pc.el.classList.remove('pulse'); pc.unseal();
     });
   } else enter();
 
@@ -132,7 +141,7 @@ export function startViewer(root, st, opt = {}) {
     if (!opened || stage.inEnv || stage._busy || stage.swallowClick) return;
     const it0 = stk.at(e.clientX, e.clientY), hit = it0 && it0.el;
     if (hit && it0.el.parentNode.offsetParent !== null) { const it = it0; if (it) { if (it.hung) it.spring.v += (Math.random() < 0.5 ? -1 : 1) * 5; else tween(0.35, (v) => { it.pop = 1 + 0.18 * Math.sin(v * Math.PI); stk._apply(it); }, { ease: ease.linear }); audio.sfx('chime', { m: 84 + ((Math.random() * 5) | 0) * 2, gain: 0.12 });
-      stk.showNote(it); } return; }
+      } return; }
     if (card.open < 0.05) { const [px, py] = stk.toCard(card.layers.cover, e.clientX, e.clientY); if (Math.hypot(px - card.starX, py - card.starY) < 48) { card.burst(card.starX, card.starY, 60); audio.sfx('sparkle'); return; } }
     stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
     if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }
