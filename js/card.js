@@ -30,6 +30,7 @@ export class Card {
     const full = (opt.growth ?? 1) > 0 ? 1 : 0; this.lit = full; this.snowA = full; this.decoP = full; this.garP = full;
     this._build();
     this.applyTheme();
+    this.setOpen(this.open);
     this._off = clock.onFrame((dt, t) => this._frame(dt, t));
   }
   destroy() { this._off && this._off(); this.el.remove(); }
@@ -222,6 +223,8 @@ export class Card {
     this.open = o;
     const ang = o * (this.opt.openAngle || 180);
     this.leaf.style.transform = `rotateY(${-ang}deg)`;
+    // 翻过 90 度就直接换面：只靠 backface-visibility 的话，有些浏览器里正面的画布和图片会镜像透到背面
+    this.front.style.visibility = ang > 90 ? 'hidden' : ''; this.back.style.visibility = ang < 90 ? 'hidden' : '';
     const s = Math.sin((ang * Math.PI) / 180);
     this.frontShade.style.opacity = 0.42 * s;
     this.backShade.style.opacity = 0.3 * (1 - o) + 0.05;
