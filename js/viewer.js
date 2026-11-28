@@ -3,6 +3,7 @@ import { tween, wait, ease, el, clock, clamp } from './core.js';
 import { Stage } from './stage.js';
 import { audio } from './audio.js';
 import { parseDate } from './share.js';
+import { Parcel, giftShelf, MAX_GIFTS } from './parcel.js';
 
 const ICON = {
   on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
@@ -55,15 +56,33 @@ export function startViewer(root, st, opt = {}) {
   again.onclick = () => { audio.music.stop(); startViewer(root, st, opt); };
   make.onclick = () => { audio.music.stop(); if (opt.onMake) opt.onMake(); else { history.replaceState(null, '', location.pathname); location.reload(); } };
 
-  // 进场：信封从下面浮上来
-  stage.set({ envY: 70, envA: 0, cardY: 70 }); card.el.style.opacity = 0;
-  stage.anim({ envY: 0, envA: 1, cardY: 0 }, 1.1, ease.outCubic, 0.15).then(() => { card.el.style.opacity = 1; });
-  if (locked()) {
+  // 进场：有包裹就先拆包裹（解丝带、掀盖子），再轮到信封从下面浮上来
+  const showLock = () => {
     const days = Math.ceil((openDate.getTime() - Date.now()) / 864e5);
     status.innerHTML = ''; const b = el('b', '', status); b.textContent = `${openDate.getMonth() + 1} 月 ${openDate.getDate()} 日打开`;
     const s = el('span', '', status); s.textContent = `还有 ${days} 天`;
     setTimeout(() => status.classList.remove('off'), 900);
-  } else env.sealBox.classList.add('pulse');
+  };
+  const enter = () => {
+    stage.set({ envY: 70, envA: 0, cardY: 70 }); card.el.style.opacity = 0;
+    stage.anim({ envY: 0, envA: 1, cardY: 0 }, 1.1, ease.outCubic, 0.15).then(() => { card.el.style.opacity = 1; });
+    if (locked()) showLock(); else env.sealBox.classList.add('pulse');
+  };
+  const gifts = (st.gifts || []).slice(0, MAX_GIFTS), names = { to: (st.to || '').trim(), from: (st.from || '').trim() };
+  if (st.box && st.box.p) {
+    stage.set({ envY: 70, envA: 0, cardY: 70 }); card.el.style.opacity = 0;
+    const layer = el('div', 'parcel-layer on', root), pc = new Parcel({ box: st.box, to: names.to, tree: card.tree, paper: st.pc || card.theme.paper.base, peek: gifts });
+    layer.appendChild(pc.el); pc.fit(layer); pc.el.classList.add('in');
+    const refit = () => { if (layer.isConnected) pc.fit(layer); else window.removeEventListener('resize', refit); }; window.addEventListener('resize', refit);
+    if (locked()) showLock(); else pc.bow.classList.add('pulse');
+    let busyBox = false;
+    pc.el.addEventListener('click', async () => {
+      if (busyBox) return; audio.unlock(); audio.music.prime(st.music || 'winter');
+      if (locked()) { audio.sfx('tick'); tween(0.5, (t) => { pc.el.style.marginLeft = Math.sin(t * Math.PI * 5) * (1 - t) * 9 + 'px'; }, { ease: ease.linear }); return; }
+      busyBox = true; await pc.open(); await pc.leave(); layer.remove();
+      enter(); if (gifts.length) giftShelf(root, gifts, names);
+    });
+  } else enter();
 
   // 按住火漆
   let hold = null, opened = false;

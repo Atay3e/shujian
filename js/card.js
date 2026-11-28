@@ -83,7 +83,7 @@ export class Card {
     const th = this.theme, d = this.data;
     this.el.dataset.theme = th.id;
     this.frontPaper.style.backgroundColor = th.paper.base; this.rightPaper.style.backgroundColor = this.backPaper.style.backgroundColor = th.inside.base;
-    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.jpg)' : `url(${paperURL(th.paper)})`;
+    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.webp)' : `url(${paperURL(th.paper)})`;
     this.frontPaper.style.backgroundBlendMode = d.pc ? 'multiply' : ''; if (d.pc) this.frontPaper.style.backgroundColor = d.pc;
     if (!this._foilOn) { this._foilOn = 1; window.addEventListener('foil-ready', () => { this._drawDecor(); this._dirty = true; }); }
     this.drawDoodle();

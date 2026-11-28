@@ -2,6 +2,7 @@
 import { tween, wait, ease, el, clamp, clock, rng, isCJK } from './core.js';
 import { linerURL } from './envelope.js';
 import { decoURL } from './deco.js';
+import { Parcel, giftThumb, wrapSample, pickPhoto, WRAPS, RIBBONS, COUPON_STYLES, COUPON_IDEAS, MAX_GIFTS, BOX_DEFAULTS, BOX_STICKERS } from './parcel.js';
 import { Stage } from './stage.js';
 import { THEMES, MSG_FONTS, themeById, BULBS, DECOS, TREES } from './themes.js';
 import { DEFAULTS, seedOf, PENS } from './card.js';
@@ -13,7 +14,9 @@ import { makeLink, parseDate, fmtDate } from './share.js';
 import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
-const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
+const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['box', '包裹'], ['send', '寄出']];
+// 面板上的小样只用缩略图，整张大图只在卡片真的用到时才加载
+const thumbOf = (src) => src.replace('assets/paper/', 'assets/thumb/paper-');
 export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'winter', stamped: false, ev: '', ln: '', adv: false };
 
 export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
@@ -31,7 +34,7 @@ export function startStudio(root, st) {
   applySeal(); env.setDate(parseDate(st.date));
 
   // —— 外壳 ——
-  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 06</i></span><button class="btn pri next" type="button"></button></div>`;
+  panel.innerHTML = `<div class="brand"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M20 2l2.2 5.2 5.6.5-4.2 3.7 1.3 5.5L20 14l-4.9 2.9 1.3-5.5-4.2-3.7 5.6-.5z" fill="currentColor"/><path d="M20 15l8 10h-4.5l7 9h-5l7 9H7.5l7-9h-5l7-9H12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><div><b>树笺</b><i>A TREE FOR EVERY NAME</i></div></div><nav class="tabs"></nav><div class="panes"></div><div class="foot"><span class="step"><b></b><i>/ 07</i></span><button class="btn pri next" type="button"></button></div>`;
   const tabsEl = panel.querySelector('.tabs'), panes = panel.querySelector('.panes');
   const tabBtn = {}, pane = {};
   TABS.forEach(([id, label], i) => {
@@ -65,10 +68,10 @@ export function startStudio(root, st) {
   function paintThumbs() {
     for (const th of THEMES) {
       const { b, c } = thumbs[th.id]; const g = c.getContext('2d');
-      g.drawImage(paperCanvas(th.paper), 0, 0, 200, 280);
+      const pt = paperImage(thumbOf(th.paper.img)); if (pt.complete && pt.naturalWidth) g.drawImage(pt, 0, 0, 200, 280); else { g.fillStyle = th.paper.base; g.fillRect(0, 0, 200, 280); }
       const tree = th.tree(seedOf(st), (st.to || '').trim());
       og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 });
-      const dk0 = th.deco.split('/').pop(), db = paperImage(decoURL(dk0, 'bottom')), dt = paperImage(decoURL(dk0, 'top'));
+      const dk0 = th.deco.split('/').pop(), db = paperImage(decoURL(dk0, 'bottom', true)), dt = paperImage(decoURL(dk0, 'top', true));
       if (db.complete && db.naturalWidth) { const h = (213 * db.naturalHeight) / db.naturalWidth; g.drawImage(db, -6.5, 240.7 - h, 213, h); }
       g.drawImage(off, 0, 0, 200, 280);
       if (dt.complete && dt.naturalWidth) g.drawImage(dt, -6.5, -2.6, 213, (213 * dt.naturalHeight) / dt.naturalWidth);
@@ -161,10 +164,10 @@ export function startStudio(root, st) {
   // 站姿：往左歪、站直、往右歪。没选过就是名字定的那一种
   rp.push(tileRow(pane.deco.querySelector('#d-sk'), 'dots', () => [['l', '往左'], ['c', '站直'], ['r', '往右']].map(([v, label]) => ({ v, label, sample: (sm) => { sm.classList.add('lean', v); el('i', '', sm); } })), 'sk', () => regrow(), () => st.sk || (card.gene ? card.gene.lean : 'c')));
   // 底色：纸样。第一块是模板自己的纸
-  const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${card.theme.paper.img})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
+  const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${thumbOf(card.theme.paper.img)})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
   // 垂花、雪地：直接看图选。白色的两款只在深色纸上有
   const decoOf = (k) => () => st[k] || card.theme.deco.split('/').pop();
-  const decoOpts = (pos) => () => DECOS.filter(([k]) => isDark() || !WHITE_DECO.includes(k)).map(([k, label]) => ({ v: k, label, sample: (sm) => { if (k === 'none') return none(sm); sm.classList.add(pos); sm.style.backgroundImage = `url(${decoURL(k, pos)})`; } }));
+  const decoOpts = (pos) => () => DECOS.filter(([k]) => isDark() || !WHITE_DECO.includes(k)).map(([k, label]) => ({ v: k, label, sample: (sm) => { if (k === 'none') return none(sm); sm.classList.add(pos); sm.style.backgroundImage = `url(${decoURL(k, pos, true)})`; } }));
   rp.push(tileRow(pane.deco.querySelector('#d-gt'), 'strips', decoOpts('top'), 'gt', reDeco, decoOf('gt')));
   rp.push(tileRow(pane.deco.querySelector('#d-gb'), 'strips', decoOpts('bottom'), 'gb', reDeco, decoOf('gb')));
   // 灯串：三颗小灯
@@ -225,7 +228,7 @@ export function startStudio(root, st) {
   function refreshCount() { const n = pane.stick.querySelector('#s-count'); if (n) n.textContent = `${stk.items.length} / ${MAX_STICKERS}`; }
   for (const def of CATALOG) {
     const b = el('button', def.id.startsWith('w-') ? 'dark' : '', tray); b.type = 'button'; b.title = def.label;
-    const img = el('img', '', b); img.src = def.src; img.alt = def.label; img.draggable = false;
+    const img = el('img', '', b); img.loading = 'lazy'; img.decoding = 'async'; img.src = def.src; img.alt = def.label; img.draggable = false;
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); audio.unlock();
       const sx = e.clientX, sy = e.clientY; let ghost = null;
@@ -297,7 +300,7 @@ export function startStudio(root, st) {
   paintSealChips();
   const reEnv = () => { stage.applyTheme(); applySeal(); env.setDate(parseDate(st.date)); };
   const envRp = [];
-  envRp.push(tileRow(pane.seal.querySelector('#k-env'), 'envs', () => [['', '原配'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']].map(([k, label]) => ({ v: k, label, sample: (sm) => { const e = (k ? themeById(k) : card.theme).env; sm.classList.add('s-env'); sm.style.backgroundColor = e.base; if (e.img) sm.style.backgroundImage = `url(${e.img})`; } })), 'ev', reEnv));
+  envRp.push(tileRow(pane.seal.querySelector('#k-env'), 'envs', () => [['', '原配'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']].map(([k, label]) => ({ v: k, label, sample: (sm) => { const e = (k ? themeById(k) : card.theme).env; sm.classList.add('s-env'); sm.style.backgroundColor = e.base; if (e.img) sm.style.backgroundImage = `url(${thumbOf(e.img)})`; } })), 'ev', reEnv));
   envRp.push(tileRow(pane.seal.querySelector('#k-liner'), 'envs', () => [['', '原配'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']].map(([k, label]) => ({ v: k, label, sample: (sm) => { const l = (k ? themeById(k) : card.theme).liner; sm.classList.add('s-liner'); sm.style.backgroundImage = `url(${linerURL(l.kind, l.a, l.b)})`; sm.style.backgroundSize = ({ stripe: 20, dots: 16, plaid: 28, type: 104 }[l.kind] || 24) + 'px auto'; } })), 'ln', reEnv));
   const stampBtn = pane.seal.querySelector('#k-stamp');
   const paintStamp = () => { stampBtn.textContent = st.stamped ? '重盖' : '盖章'; env.sealBox.classList.toggle('pulse', false); };
@@ -364,7 +367,7 @@ export function startStudio(root, st) {
   pane.send.querySelector('#x-save').onclick = async () => {
     const S = 2, c = document.createElement('canvas'); c.width = 600 * S; c.height = 840 * S; const g = c.getContext('2d'); g.scale(S, S);
     const load = (src) => new Promise((r) => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = src; });
-    const th = card.theme, paper = await load(st.pc ? 'assets/paper/neutral.jpg' : th.paper.img);
+    const th = card.theme, paper = await load(st.pc ? 'assets/paper/neutral.webp' : th.paper.img);
     if (st.pc) { g.fillStyle = st.pc; g.fillRect(0, 0, 600, 840); g.globalCompositeOperation = 'multiply'; } if (paper) g.drawImage(paper, 0, 0, 600, 840); g.globalCompositeOperation = 'source-over';
     g.drawImage(card.decorG.canvas, 0, 0, 600, 840);
     const vis = (im) => im.style.display !== 'none' && im.complete && im.naturalWidth;
@@ -395,7 +398,7 @@ export function startStudio(root, st) {
   const stepNo = panel.querySelector('.foot .step b'), nextBtn = panel.querySelector('.foot .next');
   nextBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i < TABS.length - 1) go(TABS[i + 1][0]); else pane.send.querySelector('#x-copy').click(); };
   flip.onclick = async () => { if (busy || stage.inEnv) return; busy = true; audio.unlock(); stk.select(null); if (card.open < 0.5) await stage.openCard(); else await stage.closeCard(); paintFlip(); busy = false; };
-  const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'send' ? 'none' : ''; };
+  const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'box' || cur === 'send' ? 'none' : ''; };
   async function go(id) {
     if (id === cur && !busy) return;
     if (busy) { pendingTab = id; return; }
@@ -407,7 +410,8 @@ export function startStudio(root, st) {
     panes.scrollTop = 0; stk.select(null);
     stage.tiltAmt = id === 'stick' ? 0 : 0.75; if (id !== 'stick' && pen >= 0) { pen = -1; setPen(); }
     layout(); paintFlip();
-    const wantEnv = id === 'seal' || id === 'send';
+    const wantEnv = id === 'seal' || id === 'box' || id === 'send';
+    boxLayer.classList.toggle('on', id === 'box'); stage.rig.style.opacity = id === 'box' ? 0 : ''; if (id === 'box') syncBox();
     if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }
     else if (!wantEnv && stage.inEnv) { await stage.release(); }
     if (id === 'letter') await stage.openCard();
@@ -417,6 +421,58 @@ export function startStudio(root, st) {
     paintFlip(); refreshCount(); busy = false;
     if (pendingTab && pendingTab !== cur) go(pendingTab);
   }
+
+  // —— 包裹：包装纸、丝带、邮票，和放进去的小礼物。舞台上直接看得到包好的样子，点蝴蝶结可以试拆 ——
+  st.box = st.box && st.box.p ? st.box : { ...BOX_DEFAULTS }; st.gifts = Array.isArray(st.gifts) ? st.gifts : [];
+  pane.box.innerHTML = `
+    <div class="field"><label>包装纸</label><div id="b-wrap"></div></div>
+    <div class="field"><label>丝带</label><div id="b-rib"></div></div>
+    <div class="field"><label>贴在包裹上<span class="count" id="b-kc"></span></label><div class="tray mini" id="b-stk"></div></div>
+    <div class="field inline"><label>贴一枚树邮票</label><button class="switch" id="b-stamp" type="button" role="switch" aria-label="贴一枚树邮票"><i></i></button></div>
+    <div class="field"><label>放进包裹<span class="count" id="g-count"></span></label><div class="row g-add"><button class="btn" id="g-add-c" type="button">加一张券卡</button><button class="btn" id="g-add-p" type="button">加一张拍立得</button></div><div id="g-list"></div></div>`;
+  const boxLayer = el('div', 'parcel-layer', stageEl); let pc = null;
+  const names = () => ({ to: (st.to || '').trim(), from: (st.from || '').trim() });
+  function syncBox() {
+    const o = { box: st.box, to: names().to, tree: card.tree, paper: st.pc || card.theme.paper.base, peek: st.gifts };
+    if (pc && !pc.opened) pc.update(o); else { boxLayer.innerHTML = ''; pc = new Parcel(o); boxLayer.appendChild(pc.el); pc.bow.classList.add('pulse'); pc.el.addEventListener('click', async () => { if (pc.opened) return; audio.unlock(); await pc.open(); await wait(1.2); syncBox(); }); }
+    pc.fit(boxLayer);
+  }
+  window.addEventListener('resize', () => { if (pc && boxLayer.isConnected) pc.fit(boxLayer); });
+  const boxTiles = (sel, kind, opts, key) => { const box = pane.box.querySelector(sel); const paint = () => { box.className = 'tiles ' + kind; box.innerHTML = ''; for (const [v, label, sample] of opts) { const b = el('button', 'tile', box); b.type = 'button'; b.setAttribute('aria-label', label); sample(el('span', 'sample', b)); el('span', 'cap', b).textContent = kind === 'papers' ? '' : label; b.classList.toggle('on', st.box[key] === v); b.onclick = () => { st.box[key] = v; paint(); syncBox(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); }; } }; paint(); };
+  boxTiles('#b-wrap', 'envs', Object.entries(WRAPS).map(([k, w]) => [k, w[0], (sm) => wrapSample(sm, k)]), 'p');
+  boxTiles('#b-rib', 'papers', Object.entries(RIBBONS).map(([k, c]) => [k, k, (sm) => { sm.style.background = `linear-gradient(90deg, rgba(0,0,0,.22), rgba(255,255,255,.25) 50%, rgba(0,0,0,.22)), ${c}`; }]), 'r');
+  { const sw = pane.box.querySelector('#b-stamp'); const paint = () => { sw.classList.toggle('on', !!st.box.s); sw.setAttribute('aria-checked', !!st.box.s); }; sw.onclick = () => { st.box.s = st.box.s ? 0 : 1; paint(); syncBox(); save(); audio.sfx('tick'); }; paint(); }
+  { st.box.k = Array.isArray(st.box.k) ? st.box.k : []; const box = pane.box.querySelector('#b-stk'), cnt = pane.box.querySelector('#b-kc'), have = new Set(CATALOG.filter((c) => !c.code).map((c) => c.id));
+    const paint = () => { box.innerHTML = ''; cnt.textContent = `${st.box.k.length} / 4`; BOX_STICKERS.filter((id) => have.has(id)).forEach((id) => { const b = el('button', '', box); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.classList.toggle('on', st.box.k.includes(id));
+      b.onclick = () => { const i = st.box.k.indexOf(id); if (i >= 0) st.box.k.splice(i, 1); else if (st.box.k.length < 4) st.box.k.push(id); else return; paint(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); }; }); };
+    paint(); }
+  const gList = pane.box.querySelector('#g-list'), gCount = pane.box.querySelector('#g-count'), addC = pane.box.querySelector('#g-add-c'), addP = pane.box.querySelector('#g-add-p');
+  function paintGifts() {
+    gList.innerHTML = ''; gCount.textContent = `${st.gifts.length} / ${MAX_GIFTS}`;
+    addC.disabled = st.gifts.length >= MAX_GIFTS; addP.disabled = st.gifts.length >= MAX_GIFTS || st.gifts.filter((g) => g.k === 'p').length >= 2;
+    st.gifts.forEach((g, i) => {
+      const row = el('div', 'g-edit', gList), pv = el('div', 'g-pv', row);
+      const repaint = () => { pv.innerHTML = ''; pv.appendChild(giftThumb(g, g.k === 'p' ? 0.52 : 0.85, { ...names(), no: i + 1 })); };
+      const changed = () => { repaint(); syncBox(); save(); };
+      const input = (ph, key, max) => { const inp = el('input', 'inp sm', row); inp.maxLength = max; inp.value = g[key] || ''; inp.setAttribute('aria-label', ph); inp.autocomplete = 'off'; inp.spellcheck = false; inp.addEventListener('input', () => { g[key] = inp.value; changed(); }); return inp; };
+      repaint();
+      if (g.k === 'c') {
+        const ideas = el('div', 'chips mini', row); let tIn = null;
+        COUPON_IDEAS.forEach((t) => { const c = el('button', 'chip', ideas); c.type = 'button'; c.textContent = t; c.onclick = () => { g.t = t; tIn.value = t; changed(); }; });
+        tIn = input('券名', 't', 10); input('刮开看到的话', 'd', 26);
+        const bar = el('div', 'g-bar', row), sws = el('div', 'tiles papers', bar);
+        Object.keys(COUPON_STYLES).forEach((k) => { const b = el('button', 'tile', sws); b.type = 'button'; b.setAttribute('aria-label', COUPON_STYLES[k]); el('span', 'sample cs-' + k, b); b.classList.toggle('on', (g.s || 'cream') === k); b.onclick = () => { g.s = k; changed(); paintGifts(); }; });
+        const lab = el('span', 'g-lab', bar); lab.textContent = '刮刮乐'; const sw = el('button', 'switch' + (g.x ? ' on' : ''), bar); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', '刮刮乐'); el('i', '', sw); sw.onclick = () => { g.x = g.x ? 0 : 1; sw.classList.toggle('on', !!g.x); changed(); };
+      } else {
+        const pick = el('button', 'btn', row); pick.type = 'button'; pick.textContent = g.img ? '换一张照片' : '选照片'; pick.onclick = async () => { const d = await pickPhoto(); if (d) { g.img = d; pick.textContent = '换一张照片'; changed(); } };
+        input('写在照片下面的话', 'c', 14);
+      }
+      const del = el('button', 'g-del', row); del.type = 'button'; del.textContent = '拿出来'; del.onclick = () => { st.gifts.splice(i, 1); paintGifts(); syncBox(); save(); };
+    });
+  }
+  addC.onclick = () => { st.gifts.push({ k: 'c', t: COUPON_IDEAS[st.gifts.length % COUPON_IDEAS.length], d: '', s: ['cream', 'green', 'kraft', 'red'][st.gifts.length % 4], x: 1 }); paintGifts(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); };
+  addP.onclick = async () => { const d = await pickPhoto(); if (!d) return; st.gifts.push({ k: 'p', img: d, c: '' }); paintGifts(); syncBox(); save(); audio.unlock(); audio.sfx('stick'); };
+  paintGifts();
 
   // —— 按做一张贺卡的顺序重排各步里的东西 ——
   const fieldOf = (sel) => panel.querySelector(sel).closest('.field');
@@ -441,7 +497,7 @@ export function startStudio(root, st) {
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp(); paintWhy();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
-  papersReady(THEMES.flatMap((t) => { const k = t.deco.split('/').pop(); return [t.paper.img, decoURL(k, 'bottom'), decoURL(k, 'top')]; })).then(paintThumbs);
+  papersReady(THEMES.flatMap((t) => { const k = t.deco.split('/').pop(); return [thumbOf(t.paper.img), decoURL(k, 'bottom', true), decoURL(k, 'top', true)]; })).then(paintThumbs);
   layout();
   go(st._tab && tabBtn[st._tab] ? st._tab : 'card');
   return { stage, go, st };
