@@ -1,0 +1,275 @@
+// 制作：选卡、写名字（树跟着换）、贴贴纸、写留言、盖火漆、定打开的日子、生成链接。
+import { tween, wait, ease, el, clamp, clock, rng } from './core.js';
+import { Stage } from './stage.js';
+import { THEMES, MSG_FONTS, themeById } from './themes.js';
+import { DEFAULTS, seedOf } from './card.js';
+import { paperCanvas, papersReady } from './paper.js';
+import { CATALOG, defOf, MAX_STICKERS } from './stickers.js';
+import { SEAL_COLORS, SEAL_MOTIFS, sealCanvas } from './seal.js';
+import { audio, TUNES } from './audio.js';
+import { makeLink, parseDate, fmtDate } from './share.js';
+import { startViewer, soundButton } from './viewer.js';
+
+const KEY = 'shujian-draft-v1';
+const TABS = [['card', '贺卡'], ['stick', '贴纸'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
+export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false };
+
+export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
+
+export function startStudio(root, st) {
+  root.innerHTML = ''; root.className = 'studio';
+  const stageEl = el('div', 'stage', root);
+  const panel = el('div', 'panel', root);
+  let saveT = null;
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify({ ...st, stickers: stage.stk.serialize() })); } catch (e) { /* 存不了就算了 */ } }, 300); };
+  const stage = new Stage(stageEl, st, { editable: true, tilt: 0.75, onChange: () => { st.stickers = stage.stk.serialize(); save(); refreshCount(); } });
+  const { card, env, stk } = stage;
+  const sealColor = () => st.seal || card.theme.seal;
+  const applySeal = () => env.setSeal({ color: sealColor(), motif: st.motif, letter: (st.from || st.to || '').trim().slice(0, 1) });
+  applySeal(); env.setDate(parseDate(st.date));
+
+  // —— 外壳 ——
+  panel.innerHTML = `<div class="brand"><b>树笺</b><i>a tree for every name</i></div><nav class="tabs"></nav><div class="panes"></div>`;
+  const tabsEl = panel.querySelector('.tabs'), panes = panel.querySelector('.panes');
+  const tabBtn = {}, pane = {};
+  TABS.forEach(([id, label], i) => {
+    const b = (tabBtn[id] = el('button', '', tabsEl)); b.type = 'button'; b.innerHTML = `<em>0${i + 1}</em>${label}`; b.onclick = () => go(id);
+    pane[id] = el('section', 'pane', panes);
+  });
+  const tr = el('div', 'float tr', root);
+  const flip = el('button', 'fab', tr); flip.type = 'button';
+  soundButton(tr);
+  const toast = el('div', 'toast', root);
+  const say = (t) => { toast.textContent = t; toast.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => toast.classList.remove('on'), 1600); };
+  const layout = () => {
+    const mobile = window.innerWidth <= 820;
+    stage.setInset(mobile ? { l: 0, b: panel.offsetHeight, t: 44, r: 0 } : { l: 0, b: 0, t: 0, r: 0 });
+  };
+  window.addEventListener('resize', layout);
+
+  // —— 01 贺卡 ——
+  pane.card.innerHTML = `
+    <div class="field"><label>卡片</label><div class="themes"></div></div>
+    <div class="field"><label>收信人</label><div class="row"><input class="inp" id="f-to" maxlength="14" autocomplete="off" spellcheck="false"><button class="btn" id="f-roll" type="button">换一棵</button></div></div>
+    <div class="field"><label>封面小字</label><input class="inp" id="f-title" maxlength="28" autocomplete="off" spellcheck="false"></div>`;
+  const themesEl = pane.card.querySelector('.themes'), thumbs = {};
+  for (const th of THEMES) {
+    const b = el('button', '', themesEl); b.type = 'button';
+    const c = el('canvas', '', b); c.width = 200; c.height = 280; thumbs[th.id] = { b, c };
+    b.appendChild(document.createTextNode(th.name));
+    b.onclick = () => setTheme(th.id);
+  }
+  const off = document.createElement('canvas'); off.width = 600; off.height = 840; const og = off.getContext('2d');
+  function paintThumbs() {
+    for (const th of THEMES) {
+      const { b, c } = thumbs[th.id]; const g = c.getContext('2d');
+      g.drawImage(paperCanvas(th.paper), 0, 0, 200, 280);
+      const tree = th.tree(seedOf(st), (st.to || '').trim());
+      og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 });
+      g.drawImage(off, 0, 0, 200, 280);
+      b.classList.toggle('on', th.id === st.theme);
+    }
+  }
+  const fTo = pane.card.querySelector('#f-to'), fTitle = pane.card.querySelector('#f-title');
+  fTo.value = st.to; fTitle.value = st.title;
+  let regrowTok = 0, typeT = null;
+  async function regrow(change) {
+    const tok = ++regrowTok;
+    await card.ungrow(0.28);
+    if (tok !== regrowTok) return;
+    change && change();
+    card.data.to = st.to; card.data.v = st.v;
+    card.setText(); card.buildTree(); env.setName(st.to); applySeal();
+    card._nameP(0); card.setGrowth(0);
+    audio.sfx('write', { dur: 0.5 });
+    await card.writeName(0.5);
+    if (tok !== regrowTok) return;
+    audio.growth(1.9);
+    await card.grow(1.9);
+    if (tok === regrowTok) paintThumbs();
+  }
+  fTo.addEventListener('input', () => { st.to = fTo.value; save(); clearTimeout(typeT); typeT = setTimeout(() => regrow(), 380); });
+  fTitle.addEventListener('input', () => { st.title = fTitle.value; card.data.title = st.title; card.setText(); save(); });
+  pane.card.querySelector('#f-roll').onclick = () => { st.v = (st.v + 1) % 1000; save(); audio.unlock(); regrow(); };
+  async function setTheme(id) {
+    if (id === st.theme || busy) return; busy = true; audio.unlock();
+    st.theme = id; save();
+    audio.sfx('paper');
+    await tween(0.24, (t) => { card.flipY = t * 90; card._applyTilt(); card.el.style.filter = `brightness(${1 - t * 0.25})`; }, { ease: ease.inCubic });
+    card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips();
+    card.setGrowth(0); card._nameP(1);
+    paintThumbs();
+    await tween(0.3, (t) => { card.flipY = -90 + t * 90; card._applyTilt(); card.el.style.filter = `brightness(${0.75 + t * 0.25})`; }, { ease: ease.outCubic });
+    card.el.style.filter = ''; card.flipY = 0; card._applyTilt();
+    busy = false;
+    audio.growth(2.0); card.grow(2.0);
+  }
+
+  // —— 02 贴纸 ——
+  pane.stick.innerHTML = `<div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
+  const tray = pane.stick.querySelector('.tray');
+  function refreshCount() { const n = pane.stick.querySelector('#s-count'); if (n) n.textContent = `${stk.items.length} / ${MAX_STICKERS}`; }
+  for (const def of CATALOG) {
+    const b = el('button', def.id.startsWith('w-') ? 'dark' : '', tray); b.type = 'button'; b.title = def.label;
+    const img = el('img', '', b); img.src = def.src; img.alt = def.label; img.draggable = false;
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); audio.unlock();
+      const sx = e.clientX, sy = e.clientY; let ghost = null;
+      const move = (ev) => {
+        if (!ghost && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) {
+          ghost = el('img', 'ghost', document.body); ghost.src = def.src;
+          const k = (92 / Math.max(def.w, def.h)) * stage.v.scale; ghost.style.width = def.w * k + 'px';
+        }
+        if (ghost) { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; }
+      };
+      const up = (ev) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        const layer = card.open > 0.5 ? 'in' : 'cover';
+        if (ghost) {
+          ghost.remove();
+          const r = card.layers[layer].getBoundingClientRect();
+          if (ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom && !stage.inEnv) place(def, layer, ...stk.toCard(card.layers[layer], ev.clientX, ev.clientY));
+        } else if (ev.type === 'pointerup') tapAdd(def, layer);
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    });
+  }
+  function place(def, layer, x, y) {
+    const it = stk.add(def.id, layer, x, y);
+    if (!it) { say('贴满了'); return; }
+    if (!it.hung) audio.sfx('stick');
+  }
+  async function tapAdd(def, layer) { // 点一下：能挂的挂到树上空着的地方，别的放在卡片上
+    if (stage.inEnv) await go('stick');
+    const r = rng((Math.random() * 1e9) | 0);
+    if (def.hang && layer === 'cover') {
+      const used = new Set(stk.items.map((i) => i.d.h));
+      const free = card.tree.hang.map((p, i) => ({ p, i })).filter((o) => !used.has(o.i) && o.p.y > 230 && o.p.y < 640 && o.p.x > 70 && o.p.x < 530);
+      if (free.length) { const o = r.pick(free); place(def, layer, o.p.x, o.p.y + 15 + 40); return; }
+    }
+    place(def, layer, r.range(150, 450), layer === 'cover' ? r.range(90, 160) : r.range(480, 700));
+  }
+
+  // —— 03 写信 ——
+  pane.letter.innerHTML = `
+    <div class="field"><label>留言 <span class="count" id="m-count"></span></label><textarea class="inp" id="f-msg" maxlength="240" spellcheck="false"></textarea></div>
+    <div class="field"><label>落款</label><input class="inp" id="f-from" maxlength="14" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label>字体</label><div class="chips" id="f-font"></div></div>`;
+  const fMsg = pane.letter.querySelector('#f-msg'), fFrom = pane.letter.querySelector('#f-from'), mCount = pane.letter.querySelector('#m-count');
+  fMsg.value = st.msg; fFrom.value = st.from;
+  const cnt = () => { mCount.textContent = `${[...fMsg.value].length} / 240`; }; cnt();
+  fMsg.addEventListener('input', () => { st.msg = fMsg.value; card.data.msg = st.msg; card.setText(); cnt(); save(); });
+  fFrom.addEventListener('input', () => { st.from = fFrom.value; card.data.from = st.from; card.setText(); applySeal(); save(); });
+  const fontEl = pane.letter.querySelector('#f-font');
+  const fontChips = Object.entries(MSG_FONTS).map(([id, f]) => { const c = el('button', 'chip', fontEl); c.type = 'button'; c.textContent = f.label; c.style.fontFamily = f.css; c.onclick = () => { st.font = id; card.data.font = id; card.setText(); paintFont(); save(); }; return [id, c]; });
+  const paintFont = () => fontChips.forEach(([id, c]) => c.classList.toggle('on', id === (st.font || card.theme.msgFont)));
+
+  // —— 04 封缄 ——
+  pane.seal.innerHTML = `
+    <div class="field"><label>火漆</label><div class="chips" id="k-color"></div></div>
+    <div class="field"><label>印记</label><div class="chips" id="k-motif"></div></div>
+    <div class="field"><button class="btn red wide" id="k-stamp" type="button">盖章</button></div>
+    <div class="field"><label>哪天打开</label><div class="chips" id="k-date"></div></div>
+    <div class="field"><label>八音盒</label><div class="chips" id="k-music"></div></div>`;
+  const colorEl = pane.seal.querySelector('#k-color'), motifEl = pane.seal.querySelector('#k-motif'), dateEl = pane.seal.querySelector('#k-date'), musicEl = pane.seal.querySelector('#k-music');
+  let sealChips = [], motifChips = [];
+  function paintSealChips() {
+    colorEl.innerHTML = ''; motifEl.innerHTML = '';
+    sealChips = Object.keys(SEAL_COLORS).map((id) => { const c = el('button', 'chip ico', colorEl); c.type = 'button'; c.title = SEAL_COLORS[id].label; const cv = sealCanvas(42, { color: id, motif: 'none', press: 0 }); c.appendChild(cv); c.classList.toggle('on', id === sealColor()); c.onclick = () => { st.seal = id; applySeal(); paintSealChips(); save(); }; return c; });
+    motifChips = Object.keys(SEAL_MOTIFS).map((id) => { const c = el('button', 'chip ico', motifEl); c.type = 'button'; c.title = SEAL_MOTIFS[id]; const cv = sealCanvas(42, { color: sealColor(), motif: id, letter: (st.from || st.to || '福').trim().slice(0, 1) }); c.appendChild(cv); c.classList.toggle('on', id === st.motif); c.onclick = () => { st.motif = id; applySeal(); paintSealChips(); save(); }; return c; });
+  }
+  paintSealChips();
+  const stampBtn = pane.seal.querySelector('#k-stamp');
+  const paintStamp = () => { stampBtn.textContent = st.stamped ? '重盖' : '盖章'; env.sealBox.classList.toggle('pulse', false); };
+  async function stamp() {
+    if (stage._stamping) return; stage._stamping = true; audio.unlock();
+    env.setSeal({ grow: 0, press: 0 });
+    audio.sfx('sizzle', { dur: 0.9 });
+    await tween(0.9, (t) => env.setSeal({ grow: t }), { ease: ease.outCubic });
+    await wait(0.12);
+    await stage.stampSeal();
+    st.stamped = true; save(); paintStamp(); stage._stamping = false;
+  }
+  stampBtn.onclick = stamp;
+  // 也可以直接按住信封上的那个圈
+  let holdTw = null;
+  env.sealBox.addEventListener('pointerdown', (e) => {
+    if (!stage.inEnv || stage._stamping || st.stamped) return; e.preventDefault(); audio.unlock();
+    audio.sfx('sizzle', { dur: 0.9 });
+    holdTw = tween(0.9, (t) => env.setSeal({ grow: t, press: 0 }), { ease: ease.outCubic });
+    const tw = holdTw;
+    tw.then(async () => { if (holdTw !== tw) return; holdTw = null; stage._stamping = true; await stage.stampSeal(); st.stamped = true; save(); paintStamp(); stage._stamping = false; });
+  });
+  const cancelHold = () => { if (holdTw) { const g0 = env.seal.grow; holdTw.cancel(); holdTw = null; tween(0.25, (t) => env.setSeal({ grow: g0 * (1 - t) }), { ease: ease.outCubic }); } };
+  env.sealBox.addEventListener('pointerup', cancelHold); env.sealBox.addEventListener('pointerleave', cancelHold); env.sealBox.addEventListener('pointercancel', cancelHold);
+  // 日期
+  const year = (() => { const n = new Date(); return n.getMonth() === 11 && n.getDate() > 25 ? n.getFullYear() + 1 : n.getFullYear(); })();
+  const DATES = [['', '随时'], [`${year}1224`, '平安夜'], [`${year}1225`, '圣诞节']];
+  function paintDates() {
+    dateEl.innerHTML = '';
+    for (const [v, label] of DATES) { const c = el('button', 'chip', dateEl); c.type = 'button'; c.textContent = label; c.classList.toggle('on', st.date === v); c.onclick = () => setDate(v); }
+    const custom = !DATES.some(([v]) => v === st.date);
+    const inp = el('input', 'inp', dateEl); inp.type = 'date'; inp.setAttribute('aria-label', '自选日期');
+    if (custom) { const d = parseDate(st.date); if (d) inp.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    inp.onchange = () => { if (inp.value) setDate(inp.value.replace(/-/g, '')); };
+  }
+  function setDate(v) { st.date = v; env.setDate(parseDate(v)); paintDates(); save(); audio.sfx('tick'); }
+  paintDates();
+  const MUSIC = [...Object.entries(TUNES).map(([id, t]) => [id, t.label]), ['none', '不要']];
+  const musicChips = MUSIC.map(([id, label]) => { const c = el('button', 'chip', musicEl); c.type = 'button'; c.textContent = label; c.onclick = () => { st.music = id; paintMusic(); save(); audio.unlock(); audio.music.stop(); if (id !== 'none') { audio.music.play(id); clearTimeout(paintMusic.t); paintMusic.t = setTimeout(() => audio.music.stop(), 9000); } }; return [id, c]; });
+  function paintMusic() { musicChips.forEach(([id, c]) => c.classList.toggle('on', id === st.music)); }
+  paintMusic();
+
+  // —— 05 寄出 ——
+  pane.send.innerHTML = `
+    <div class="field"><label>链接</label><div class="link" id="x-link"></div>
+      <div class="row"><button class="btn pri" id="x-copy" type="button" style="flex:1">复制链接</button><button class="btn" id="x-share" type="button">分享</button></div></div>
+    <div class="field"><button class="btn wide" id="x-preview" type="button">预览</button></div>
+    <div class="field"><button class="btn wide" id="x-new" type="button">再做一张</button></div>`;
+  const linkEl = pane.send.querySelector('#x-link'); let link = '';
+  async function refreshLink() { link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize() }); linkEl.textContent = link; }
+  pane.send.querySelector('#x-copy').onclick = async () => {
+    await refreshLink();
+    try { await navigator.clipboard.writeText(link); } catch (e) { const r = document.createRange(); r.selectNodeContents(linkEl); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); } catch (e2) { /* 让用户自己长按复制 */ } }
+    say('已复制');
+  };
+  const shareBtn = pane.send.querySelector('#x-share');
+  if (!navigator.share) shareBtn.style.display = 'none';
+  shareBtn.onclick = async () => { await refreshLink(); try { await navigator.share({ title: `给${st.to || '你'}的圣诞贺卡`, url: link }); } catch (e) { /* 取消了 */ } };
+  pane.send.querySelector('#x-preview').onclick = () => preview();
+  pane.send.querySelector('#x-new').onclick = () => { localStorage.removeItem(KEY); audio.music.stop(); startStudio(root, { ...STUDIO_DEFAULTS, theme: st.theme }); };
+  function preview() {
+    audio.music.stop(); clearTimeout(saveT);
+    const snap = { ...st, seal: sealColor(), stickers: stk.serialize() };
+    try { localStorage.setItem(KEY, JSON.stringify(snap)); } catch (e) { /* 存不了就算了 */ }
+    startViewer(root, snap, { preview: true, onExit: () => startStudio(root, { ...snap, _tab: 'send' }), onMake: () => startStudio(root, { ...snap, _tab: 'send' }) });
+  }
+
+  // —— 换页签：舞台跟着摆 ——
+  let cur = null, busy = false;
+  flip.onclick = async () => { if (busy || stage.inEnv) return; busy = true; audio.unlock(); stk.select(null); if (card.open < 0.5) await stage.openCard(); else await stage.closeCard(); paintFlip(); busy = false; };
+  const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'send' ? 'none' : ''; };
+  async function go(id) {
+    if (busy || id === cur) return; busy = true; audio.unlock();
+    cur = id; st._tab = id;
+    for (const [k] of TABS) { tabBtn[k].classList.toggle('on', k === id); pane[k].classList.toggle('on', k === id); }
+    panes.scrollTop = 0; stk.select(null);
+    stage.tiltAmt = id === 'stick' ? 0 : 0.75;
+    layout(); paintFlip();
+    const wantEnv = id === 'seal' || id === 'send';
+    if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }
+    else if (!wantEnv && stage.inEnv) { audio.music.stop(); await stage.release(); }
+    if (id === 'letter') await stage.openCard();
+    else if (id === 'card') await stage.closeCard();
+    if (id === 'send') { if (!st.stamped) await stamp(); await refreshLink(); }
+    if (id === 'letter') paintFont();
+    paintFlip(); refreshCount(); busy = false;
+  }
+
+  paintThumbs(); paintFont(); refreshCount(); paintStamp();
+  document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
+  papersReady(THEMES.map((t) => t.paper.img).filter(Boolean)).then(paintThumbs);
+  layout();
+  go(st._tab && tabBtn[st._tab] ? st._tab : 'card');
+  return { stage, go, st };
+}

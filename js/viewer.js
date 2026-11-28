@@ -1,0 +1,100 @@
+// 收信：信封 → 按住火漆 → 封盖翻开、卡片抽出来 → 名字写出来、树长出来、贴纸贴上去 → 翻开看留言。
+import { tween, wait, ease, el, clock } from './core.js';
+import { Stage } from './stage.js';
+import { audio } from './audio.js';
+import { parseDate } from './share.js';
+
+const ICON = {
+  on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
+  off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+};
+export function soundButton(parent) {
+  const b = el('button', 'fab round', parent); b.type = 'button'; b.setAttribute('aria-label', '声音');
+  const paint = () => { b.innerHTML = audio.muted ? ICON.off : ICON.on; };
+  b.onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); paint(); };
+  paint(); return b;
+}
+
+export function startViewer(root, st, opt = {}) {
+  root.innerHTML = ''; root.className = 'viewer';
+  const stageEl = el('div', 'stage', root);
+  const stage = new Stage(stageEl, st, { growth: 0, tilt: 1 });
+  const { card, env, stk } = stage;
+  stage.setInset({ b: 64, t: 10 });
+  card._nameP(0); card.setGrowth(0); stk.hideAll();
+  env.setSeal({ color: st.seal || card.theme.seal, motif: st.motif || 'tree', letter: (st.from || st.to || '').trim().slice(0, 1) });
+  const openDate = parseDate(st.date);
+  env.setDate(openDate);
+  stage.placeInEnvelope(true);
+  const locked = () => !!openDate && Date.now() < openDate.getTime() && !opt.preview;
+
+  const tr = el('div', 'float tr', root); soundButton(tr);
+  if (opt.onExit) { const tl = el('div', 'float tl', root); const b = el('button', 'fab', tl); b.textContent = '返回'; b.onclick = () => { audio.music.stop(); opt.onExit(); }; }
+  const status = el('div', 'status fade off', root);
+  const end = el('div', 'float bc fade off', root);
+  const again = el('button', 'fab', end); again.textContent = '再看一次';
+  const make = el('button', 'fab', end); make.textContent = '我也做一张';
+  again.onclick = () => { audio.music.stop(); startViewer(root, st, opt); };
+  make.onclick = () => { audio.music.stop(); if (opt.onMake) opt.onMake(); else { history.replaceState(null, '', location.pathname); location.reload(); } };
+
+  // 进场：信封从下面浮上来
+  stage.set({ envY: 70, envA: 0, cardY: 70 }); card.el.style.opacity = 0;
+  stage.anim({ envY: 0, envA: 1, cardY: 0 }, 1.1, ease.outCubic, 0.15).then(() => { card.el.style.opacity = 1; });
+  if (locked()) {
+    const days = Math.ceil((openDate.getTime() - Date.now()) / 864e5);
+    status.innerHTML = ''; const b = el('b', '', status); b.textContent = `${openDate.getMonth() + 1} 月 ${openDate.getDate()} 日打开`;
+    const s = el('span', '', status); s.textContent = `还有 ${days} 天`;
+    setTimeout(() => status.classList.remove('off'), 900);
+  } else env.sealBox.classList.add('pulse');
+
+  // 按住火漆
+  let hold = null, opened = false;
+  const startHold = (e) => {
+    if (opened) return; e.preventDefault(); audio.unlock();
+    if (locked()) { // 还没到日子：信封摇摇头
+      audio.sfx('tick');
+      tween(0.5, (t) => { stage.rig.style.marginLeft = Math.sin(t * Math.PI * 5) * (1 - t) * 9 + 'px'; }, { ease: ease.linear }); return;
+    }
+    env.sealBox.classList.remove('pulse');
+    audio.sfx('sizzle', { dur: 0.8 });
+    hold = tween(0.8, (t) => env.setRing(t), { ease: ease.linear });
+    hold.then(() => { if (hold && !hold.dead) { hold = null; env.setRing(1); play(); } });
+  };
+  const stopHold = () => { if (hold) { hold.dead = true; hold.cancel(); hold = null; env.setRing(0); if (!opened) env.sealBox.classList.add('pulse'); } };
+  env.sealBox.addEventListener('pointerdown', startHold);
+  env.sealBox.addEventListener('pointerup', stopHold); env.sealBox.addEventListener('pointerleave', stopHold); env.sealBox.addEventListener('pointercancel', stopHold);
+  env.sealBox.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  async function play() {
+    if (opened) return; opened = true;
+    await stage.release();
+    await wait(0.25);
+    audio.sfx('write', { dur: 0.9 });
+    await card.writeName();
+    await wait(0.15);
+    audio.growth(card.tree.grow);
+    const g = card.grow();
+    if (st.music !== 'none') tween(0.01, () => {}, { delay: card.tree.grow * 0.55 }).then(() => audio.music.play(st.music || 'tree'));
+    await g;
+    await stk.reveal(0.11);
+    await wait(0.5);
+    peek();
+    end.classList.remove('off');
+  }
+  // 封面的边轻轻掀一下，告诉人可以翻开
+  let peeking = null;
+  function peek() {
+    if (card.open > 0.02) return;
+    peeking = tween(1.5, (t) => { if (peeking) card.setOpen(Math.sin(t * Math.PI) * 0.075); }, { ease: ease.inOutSine });
+    peeking.then(() => { if (peeking && card.open < 0.02) setTimeoutPeek(); });
+  }
+  function setTimeoutPeek() { const at = clock.now + 2.6; const off = clock.onFrame(() => { if (clock.now >= at) { off(); if (card.open < 0.02 && opened && root.contains(stageEl)) peek(); } }); }
+  card.el.addEventListener('click', async () => {
+    if (!opened || stage.inEnv || stage._busy) return;
+    stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
+    if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }
+    stage._busy = false;
+  });
+  if (opt.autoplay) setTimeout(() => { audio.unlock(); env.sealBox.classList.remove('pulse'); play(); }, opt.autoplay);
+  return { stage, play };
+}

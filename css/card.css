@@ -1,0 +1,53 @@
+/* 贺卡本体 */
+.card { position: absolute; width: 600px; height: 840px; left: 0; top: 0; perspective: 2600px; --ink: #1f3327; --sub: #8b8674; --accent: #b3312a; --msg-ink: #2a3a30; --foil-x: 50%; }
+.card .c3d { position: absolute; inset: 0; transform-style: preserve-3d; transition: none; }
+.card .page, .card .face { position: absolute; inset: 0; border-radius: 5px; overflow: hidden; }
+.card .paper { position: absolute; inset: 0; background-size: 100% 100%; }
+.card .page.right { box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 30px 60px -24px rgba(50,35,20,.45), 0 10px 22px -8px rgba(50,35,20,.25), 0 2px 4px rgba(50,35,20,.14); overflow: visible; }
+.card .page.right > .paper { border-radius: 5px; }
+.card .leaf { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 50%; }
+.card .face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card .face.front { box-shadow: 0 0 0 .5px rgba(0,0,0,.06); }
+.card .face.back { transform: rotateY(180deg); box-shadow: 0 30px 60px -24px rgba(50,35,20,.4), 0 10px 22px -8px rgba(50,35,20,.22), 0 2px 4px rgba(50,35,20,.12); }
+.card canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.card .shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; border-radius: 5px; }
+.card .front .shade { background: linear-gradient(90deg, rgba(20,10,0,.85), rgba(20,10,0,.25)); }
+.card .back .shade { background: linear-gradient(270deg, rgba(40,25,10,.5), rgba(40,25,10,0) 60%); }
+.card .right .shade { background: linear-gradient(90deg, rgba(40,25,10,.55), rgba(40,25,10,.12) 45%, rgba(40,25,10,0) 80%); opacity: .5; }
+.card .right::before, .card .back::after { content: ''; position: absolute; top: 0; bottom: 0; width: 26px; pointer-events: none; z-index: 3; }
+.card .right::before { left: 0; background: linear-gradient(90deg, rgba(60,40,20,.2), rgba(60,40,20,0)); }
+.card .back::after { right: 0; background: linear-gradient(270deg, rgba(60,40,20,.16), rgba(60,40,20,0)); }
+.card .sheen { position: absolute; inset: 0; pointer-events: none; --sx: 50%; --sy: 40%; background: radial-gradient(60% 50% at var(--sx) var(--sy), rgba(255,255,255,.2), rgba(255,255,255,0) 70%); mix-blend-mode: soft-light; }
+.card[data-theme="foil"] .sheen, .card[data-theme="cut"] .sheen { background: radial-gradient(70% 55% at var(--sx) var(--sy), rgba(255,255,255,.3), rgba(255,255,255,0) 70%); }
+
+/* 封面的字 */
+.card .caption { position: absolute; left: 40px; right: 40px; top: 706px; text-align: center; color: var(--ink); pointer-events: none; }
+.card .cap-name { font-family: var(--name-font); font-size: 58px; line-height: 1.05; white-space: nowrap; }
+.card .cap-name .ch { display: inline-block; }
+.card .cap-title { margin-top: 12px; font-family: var(--cap-font); font-weight: 500; font-size: 12.5px; letter-spacing: .42em; text-indent: .42em; text-transform: uppercase; color: var(--sub); white-space: nowrap; }
+.card .foil { background: linear-gradient(100deg, #8a6426 0%, #d6b25e 18%, #fbeeb9 32%, #c79a3d 46%, #8f6a28 60%, #e2c273 74%, #fff6cf 86%, #c9a045 100%); background-size: 260% 100%; background-position: var(--foil-x) 0; -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.card .cap-name.foil .ch { background: inherit; -webkit-background-clip: text; background-clip: text; }
+.card[data-theme="ink"] .caption { top: 700px; }
+.card[data-theme="snow"] .caption { top: 700px; }
+.card[data-theme="type"] .cap-name { letter-spacing: .06em; }
+.card[data-theme="type"] .cap-title { color: var(--accent); }
+.card[data-theme="cut"] .cap-name { text-shadow: 0 1px 0 rgba(60,0,0,.25); }
+
+/* 内页留言 */
+.card .msg { position: absolute; inset: 0; padding: 104px 70px 0 76px; color: var(--msg-ink); --fs: 25px; }
+.card .m-title { font-family: "Pinyon Script", "Cormorant Garamond", "LXGW WenKai", serif; font-size: 46px; line-height: 1.1; color: var(--accent-in, #b3312a); margin-bottom: 54px; }
+.card .m-to { font-size: calc(var(--fs) * 1.06); margin-bottom: .8em; }
+.card .m-body { font-size: var(--fs); line-height: 1.95; white-space: pre-wrap; word-break: break-word; }
+.card .m-from { position: absolute; right: 74px; bottom: 104px; font-size: calc(var(--fs) * 1.02); }
+.card[data-theme="foil"] { --accent-in: #a8822f; }
+.card[data-theme="cut"] { --accent-in: #a4262b; }
+.card[data-theme="type"] { --accent-in: #c2382a; }
+.card[data-theme="snow"] { --accent-in: #a5723a; }
+.card .colophon { position: absolute; left: 0; right: 0; bottom: 96px; text-align: center; color: var(--msg-ink); opacity: .62; }
+.card .colophon .c1 { font-family: "LXGW WenKai", "Kaiti SC", serif; font-size: 17px; letter-spacing: .08em; }
+.card .colophon .c2 { margin-top: 10px; font-family: "Cormorant Garamond", "Noto Serif SC", serif; font-size: 12px; letter-spacing: .3em; text-indent: .3em; }
+
+/* 贴纸层 */
+.card .stk-layer { position: absolute; inset: 0; }
+
+.card .emblem { left: 225px; top: 500px; opacity: .5; }
