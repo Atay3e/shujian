@@ -72,6 +72,7 @@ export function cutTree(seed) {
     snow.push({ x: xx, y: yy, r: r.range(2, 5.5), t0: r.range(0.35, 0.9) });
   }
   const trunkW = r.range(20, 30);
+  let grain = null;
 
   function draw(g, t, env = {}) {
     const tx = env.tx || 0, ty = env.ty || 0;
@@ -84,37 +85,49 @@ export function cutTree(seed) {
       g.fillStyle = '#c9a25a'; g.globalAlpha = pt;
       g.fillRect(cx - trunkW / 2, baseY - 10, trunkW, 46); g.restore();
     }
-    // 从最下面一层往上叠
+    // —— 真层次：光从左上来，鼠标一动光影跟着偏（纸本身不动）——
+    const lx = 0.55 - tx * 1.2, ly = 0.85 - ty * 0.9, S = 2;
+    if (!grain) { const c = document.createElement('canvas'); c.width = c.height = 96; const cg = c.getContext('2d'); const rr = rng(9); for (let i = 0; i < 1500; i++) { cg.fillStyle = `rgba(${rr() < 0.5 ? '255,255,255' : '120,90,60'},${rr() * 0.13})`; cg.fillRect(rr() * 96, rr() * 96, 1 + rr() * 1.6, 1); } grain = g.createPattern(c, 'repeat'); }
+    // 一张纸：远影、贴身影、纸色和颗粒、受光的亮边、背光的暗边
+    const sheet = (path, tone, depth) => {
+      g.save(); g.fillStyle = tone;
+      g.shadowColor = 'rgba(30,2,6,.36)'; g.shadowBlur = (8 + depth * 12) * S; g.shadowOffsetX = lx * (3 + depth * 9) * S; g.shadowOffsetY = ly * (3 + depth * 9) * S; g.fill(path);
+      g.shadowColor = 'rgba(30,2,6,.55)'; g.shadowBlur = 2.5 * S; g.shadowOffsetX = lx * 1.5 * S; g.shadowOffsetY = ly * 1.5 * S; g.fill(path);
+      g.restore();
+      g.save(); g.clip(path); g.fillStyle = grain; g.fillRect(0, 0, 600, 900);
+      g.lineWidth = 2.4; g.lineJoin = 'round';
+      g.save(); g.translate(lx * 1.4, ly * 1.4); g.strokeStyle = 'rgba(255,255,255,.95)'; g.stroke(path); g.restore();
+      g.save(); g.translate(-lx * 1.4, -ly * 1.4); g.strokeStyle = 'rgba(95,60,40,.32)'; g.stroke(path); g.restore();
+      g.restore();
+    };
+    const mound = (w, top, bot) => { const m = new Path2D(); m.moveTo(cx - w, bot); m.bezierCurveTo(cx - w * 0.55, top - 6, cx - w * 0.2, top - 10, cx, top); m.bezierCurveTo(cx + w * 0.25, top + 8, cx + w * 0.6, top - 8, cx + w, bot); m.closePath(); return m; };
+    const pm = clamp((t - 0.02) / 0.14);
+    if (pm > 0) { g.save(); g.globalAlpha = pm; g.translate(0, (1 - ease.outCubic(pm)) * 20); sheet(mound(210, baseY + 4, baseY + 62), '#e9dcc6', 0.15); g.restore(); }
+    // 每层树：三张从大到小叠起来的纸
+    const SUBS = [[1, '#e7d9c3', 0], [0.9, '#f4ead9', 0.3], [0.77, '#fffbf2', 0.55]];
     for (let k = K - 1; k >= 0; k--) {
       const T = tiers[k];
       const t0 = 0.08 + ((K - 1 - k) / K) * 0.66;
-      const p = clamp((t - t0) / 0.2); if (p <= 0) continue;
-      const e = ease.outBack(p, 1.2), a = clamp(p * 3);
-      g.save();
-      g.translate(cx + T.dx + tx * (K - k) * 1.6, T.y0); g.rotate(T.rot + (1 - e) * 0.05 * (k % 2 ? 1 : -1)); g.scale(0.9 + 0.1 * e, 0.25 + 0.75 * e); g.translate(-cx, -T.y0 - (1 - e) * 16);
-      g.globalAlpha = a;
-      g.shadowColor = 'rgba(40,4,8,.6)'; g.shadowBlur = 14 + (K - k) * 1.5; g.shadowOffsetX = shx; g.shadowOffsetY = shy;
-      g.fillStyle = T.tone; g.fill(T.path);
-      g.shadowColor = 'transparent';
-      // 纸面上一点明暗：上亮下暗
-      const gr = g.createLinearGradient(0, T.y0, 0, T.y1 + 20);
-      gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(0.55, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(120,90,60,.13)');
-      g.save(); g.clip(T.path); g.fillStyle = gr; g.fillRect(cx - T.b - 20, T.y0 - 10, T.b * 2 + 40, T.y1 - T.y0 + 60);
-      // 中间一道折痕
-      g.strokeStyle = 'rgba(120,90,60,.1)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, T.y0); g.lineTo(cx, T.y1 + 30); g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(cx + 1, T.y0); g.lineTo(cx + 1, T.y1 + 30); g.stroke();
-      g.restore();
-      // 镂空
-      for (const h of T.holes) {
-        g.fillStyle = 'rgba(70,18,22,.6)'; g.beginPath();
-        if (hole === 'diamond') { g.moveTo(h.x, h.y - h.r * 1.5); g.lineTo(h.x + h.r, h.y); g.lineTo(h.x, h.y + h.r * 1.5); g.lineTo(h.x - h.r, h.y); }
-        else if (hole === 'drop') { g.moveTo(h.x, h.y - h.r * 1.9); g.bezierCurveTo(h.x + h.r * 1.5, h.y, h.x + h.r, h.y + h.r * 1.3, h.x, h.y + h.r * 1.3); g.bezierCurveTo(h.x - h.r, h.y + h.r * 1.3, h.x - h.r * 1.5, h.y, h.x, h.y - h.r * 1.9); }
-        else g.arc(h.x, h.y, h.r, 0, TAU);
-        g.fill();
-        g.strokeStyle = 'rgba(60,8,10,.45)'; g.lineWidth = 0.8; g.beginPath(); g.arc(h.x - shx * 0.05, h.y - 0.6, h.r, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      for (let j = 0; j < 3; j++) {
+        const p = clamp((t - t0 - j * 0.035) / 0.2); if (p <= 0) continue;
+        const e = ease.outBack(p, 1.25), [sc, tone, dz] = SUBS[j];
+        g.save(); g.globalAlpha = clamp(p * 3);
+        g.translate(cx + T.dx, T.y0); g.rotate(T.rot * (1 + j * 0.6) + (1 - e) * 0.06 * (k % 2 ? 1 : -1)); g.scale(sc * (0.9 + 0.1 * e), (0.3 + 0.7 * e) * (0.55 + 0.45 * sc)); g.translate(-cx, -T.y0 - (1 - e) * 18);
+        sheet(T.path, k % 2 && j === 0 ? '#dfd0b8' : tone, ((K - k) / K) * 0.35 + dz);
+        if (j === 0) for (const h of T.holes) {
+          g.fillStyle = 'rgba(70,18,22,.6)'; g.beginPath();
+          if (hole === 'diamond') { g.moveTo(h.x, h.y - h.r * 1.5); g.lineTo(h.x + h.r, h.y); g.lineTo(h.x, h.y + h.r * 1.5); g.lineTo(h.x - h.r, h.y); }
+          else if (hole === 'drop') { g.moveTo(h.x, h.y - h.r * 1.9); g.bezierCurveTo(h.x + h.r * 1.5, h.y, h.x + h.r, h.y + h.r * 1.3, h.x, h.y + h.r * 1.3); g.bezierCurveTo(h.x - h.r, h.y + h.r * 1.3, h.x - h.r * 1.5, h.y, h.x, h.y - h.r * 1.9); }
+          else g.arc(h.x, h.y, h.r, 0, TAU);
+          g.fill();
+          g.strokeStyle = 'rgba(40,6,8,.5)'; g.lineWidth = 0.9; g.beginPath(); g.arc(h.x - lx * 0.5, h.y - ly * 0.6, h.r, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+        }
+        g.restore();
       }
-      g.restore();
     }
+    // 树脚前面的雪堆
+    const pf = clamp((t - 0.72) / 0.14);
+    if (pf > 0) { g.save(); g.globalAlpha = pf; g.translate(0, (1 - ease.outCubic(pf)) * 16); sheet(mound(150, baseY + 26, baseY + 66), '#fffbf2', 0.5); g.restore(); }
     // 雪点
     for (const s of snow) {
       const p = clamp((t - s.t0) / 0.08); if (p <= 0) continue;

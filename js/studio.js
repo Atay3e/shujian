@@ -11,7 +11,7 @@ import { makeLink, parseDate, fmtDate } from './share.js';
 import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
-const TABS = [['card', '贺卡'], ['deco', '装点'], ['stick', '贴纸'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
+const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
 export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false, ev: '', ln: '' };
 
 export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
@@ -118,12 +118,12 @@ export function startStudio(root, st) {
     <div class="field"><label>灯串</label><div class="chips" id="d-bulb"></div></div>
     <div class="field"><label>飘雪</label><div class="chips" id="d-snow"></div></div>
     <div class="field"><label>名字的字</label><div class="chips" id="d-nf"></div></div>`;
-  const own = [['', '原配']];
+  const own = [['', '跟模板']];
   const LIGHT = ['#f3ecdd', '#f7f3ea', '#ead9c8', '#f1dcd6', '#dfe5d6', '#e3ddd0'], DARK = ['#1c3a2c', '#2f5a45', '#a4262b', '#6e1a22', '#2a2522', '#b89a74', '#5a3d2b'];
   function paintPc() {
     const box = pane.deco.querySelector('#d-pc'); box.innerHTML = '';
     for (const v of [''].concat(card.theme.glow === 'lighter' ? DARK : LIGHT)) {
-      const c = el('button', 'chip swatch', box); c.type = 'button'; if (v) c.style.background = v; else c.textContent = '原配';
+      const c = el('button', 'chip swatch', box); c.type = 'button'; if (v) c.style.background = v; else c.textContent = '跟模板';
       c.classList.toggle('on', (st.pc || '') === v); c.onclick = () => { st.pc = v; card.data.pc = v; card.applyTheme(); paintPc(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); };
     }
   }
@@ -256,8 +256,8 @@ export function startStudio(root, st) {
   }
   paintSealChips();
   const reEnv = () => { stage.applyTheme(); applySeal(); env.setDate(parseDate(st.date)); };
-  chipRow(pane.seal.querySelector('#k-env'), [['', '原配'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']], 'ev', reEnv);
-  chipRow(pane.seal.querySelector('#k-liner'), [['', '原配'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']], 'ln', reEnv);
+  chipRow(pane.seal.querySelector('#k-env'), [['', '跟模板'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']], 'ev', reEnv);
+  chipRow(pane.seal.querySelector('#k-liner'), [['', '跟模板'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']], 'ln', reEnv);
   const stampBtn = pane.seal.querySelector('#k-stamp');
   const paintStamp = () => { stampBtn.textContent = st.stamped ? '重盖' : '盖章'; env.sealBox.classList.toggle('pulse', false); };
   async function stamp() {
@@ -375,6 +375,13 @@ export function startStudio(root, st) {
     if (pendingTab && pendingTab !== cur) go(pendingTab);
   }
 
+  // —— 按做一张贺卡的顺序重排各步里的东西 ——
+  const fieldOf = (sel) => panel.querySelector(sel).closest('.field');
+  pane.card.prepend(fieldOf('#f-to'));                                   // ① 名字在最前，再挑模板
+  pane.deco.append(fieldOf('#f-title'));                                 // ② 封面小字归到搭配
+  pane.seal.prepend(fieldOf('#k-env'), fieldOf('#k-liner'));              // ⑤ 先信封和内衬，再火漆和印记
+  pane.seal.append(fieldOf('#k-stamp'));                                 // ⑤ 选完信封和火漆，最后盖章
+  pane.send.prepend(fieldOf('#k-date'), fieldOf('#k-music'));            // ⑥ 哪天打开、八音盒归到寄出
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));

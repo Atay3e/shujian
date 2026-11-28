@@ -63,3 +63,4 @@
 .card .cap-title { margin-top: 8px; }
 .card .face.front { box-shadow: 0 34px 60px -26px rgba(40,25,10,.6), 0 12px 24px -10px rgba(40,25,10,.32), 0 2px 5px rgba(40,25,10,.2); }
 .card.opening .face.front { box-shadow: 0 0 0 .5px rgba(0,0,0,.06); }
+.card .deco[src*="cut-"] { filter: drop-shadow(0 9px 9px rgba(40,5,8,.42)) drop-shadow(0 2px 2px rgba(40,5,8,.35)); }
