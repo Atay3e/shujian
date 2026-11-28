@@ -6,7 +6,7 @@ import { drawSeal } from './seal.js';
 export const EW = 652, EH = 892, FLAP_H = 430;
 const SEAL_SIZE = 190, SEAL_Y = FLAP_H - 62;
 
-function linerURL(kind, a, b) {
+export function linerURL(kind, a, b) {
   const c = document.createElement('canvas'); let g;
   const mk = (w, h) => { c.width = w; c.height = h; g = c.getContext('2d'); };
   if (kind === 'stripe') {

@@ -1,5 +1,6 @@
 // 制作：选卡、写名字（树跟着换）、贴贴纸、写留言、盖火漆、定打开的日子、生成链接。
-import { tween, wait, ease, el, clamp, clock, rng } from './core.js';
+import { tween, wait, ease, el, clamp, clock, rng, isCJK } from './core.js';
+import { linerURL } from './envelope.js';
 import { Stage } from './stage.js';
 import { THEMES, MSG_FONTS, themeById, BULBS, DECOS, TREES } from './themes.js';
 import { DEFAULTS, seedOf, PENS } from './card.js';
@@ -84,7 +85,7 @@ export function startStudio(root, st) {
     card.data.to = st.to; card.data.v = st.v;
     card.setText(); card.buildTree(); env.setName(st.to); applySeal();
     await card.play({ speed: 0.6, nameDur: 0.5, onName: () => audio.sfx('write', { dur: 0.5 }), onGrow: (d) => audio.growth(d), onLight: () => audio.lightUp() });
-    if (tok === regrowTok) paintThumbs();
+    if (tok === regrowTok) { paintThumbs(); rp.forEach((f) => f()); }
   }
   fTo.addEventListener('input', () => { st.to = fTo.value; save(); clearTimeout(typeT); typeT = setTimeout(() => regrow(), 380); });
   fTitle.addEventListener('input', () => { st.title = fTitle.value; card.data.title = st.title; card.setText(); save(); });
@@ -95,7 +96,7 @@ export function startStudio(root, st) {
     audio.sfx('paper');
     await tween(0.24, (t) => { card.flipY = t * 90; card._applyTilt(); card.el.style.filter = `brightness(${1 - t * 0.25})`; }, { ease: ease.inCubic });
     for (const k of ['pc', 'tr', 'gt', 'gb', 'bulb', 'nf']) { st[k] = ''; card.data[k] = ''; } rp.forEach((f) => f());
-    card.data.theme = id; card.applyTheme(); stage.applyTheme(); paintPc(); applySeal(); paintSealChips();
+    card.data.theme = id; card.applyTheme(); stage.applyTheme(); applySeal(); paintSealChips(); rp.forEach((f) => f()); envRp.forEach((f) => f());
     card.setAll(0); card._nameP(1);
     paintThumbs();
     await tween(0.3, (t) => { card.flipY = -90 + t * 90; card._applyTilt(); card.el.style.filter = `brightness(${0.75 + t * 0.25})`; }, { ease: ease.outCubic });
@@ -110,39 +111,64 @@ export function startStudio(root, st) {
     paint(); return paint;
   };
   pane.deco.innerHTML = `
-    <div class="field"><button class="btn wide" id="d-rand" type="button">随机搭配</button></div>
-    <div class="field"><label>树</label><div class="chips" id="d-tr"></div></div>
-    <div class="field"><label>底色</label><div class="chips" id="d-pc"></div></div>
-    <div class="field"><label>垂花</label><div class="chips" id="d-gt"></div></div>
-    <div class="field"><label>雪地</label><div class="chips" id="d-gb"></div></div>
-    <div class="field"><label>灯串</label><div class="chips" id="d-bulb"></div></div>
-    <div class="field"><label>飘雪</label><div class="chips" id="d-snow"></div></div>
-    <div class="field"><label>名字的字</label><div class="chips" id="d-nf"></div></div>`;
-  const own = [['', '跟模板']];
+    <div class="field"><button class="btn wide dice" id="d-rand" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.6 5.6 1.9-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="currentColor"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></svg>随机搭配</button></div>
+    <div class="field"><label>树</label><div id="d-tr"></div></div>
+    <div class="field"><label>底色</label><div id="d-pc"></div></div>
+    <div class="field"><label>垂花</label><div id="d-gt"></div></div>
+    <div class="field"><label>雪地</label><div id="d-gb"></div></div>
+    <div class="field"><label>灯串</label><div id="d-bulb"></div></div>
+    <div class="field"><label>名字的字</label><div id="d-nf"></div></div>
+    <div class="field inline"><label>飘雪</label><button class="switch" id="d-snow" type="button" role="switch" aria-label="飘雪"><i></i></button></div>`;
   const LIGHT = ['#f3ecdd', '#f7f3ea', '#ead9c8', '#f1dcd6', '#dfe5d6', '#e3ddd0'], DARK = ['#1c3a2c', '#2f5a45', '#a4262b', '#6e1a22', '#2a2522', '#b89a74', '#5a3d2b'];
-  function paintPc() {
-    const box = pane.deco.querySelector('#d-pc'); box.innerHTML = '';
-    for (const v of [''].concat(card.theme.glow === 'lighter' ? DARK : LIGHT)) {
-      const c = el('button', 'chip swatch', box); c.type = 'button'; if (v) c.style.background = v; else c.textContent = '跟模板';
-      c.classList.toggle('on', (st.pc || '') === v); c.onclick = () => { st.pc = v; card.data.pc = v; card.applyTheme(); paintPc(); save(); audio.unlock(); audio.sfx('paper', { gain: 0.06 }); };
-    }
-  }
-  paintPc();
+  const isDark = () => card.theme.glow === 'lighter';
+  // 小样选择器：每个选项是一块实物小样（树、垂花、纸、灯），点小样就换；跟模板一致的那一块叫「原配」
+  const tileRow = (box, kind, opts, key, after, eff) => {
+    const paint = () => {
+      box.className = 'tiles ' + kind; box.innerHTML = '';
+      const cur = eff ? eff() : st[key] || '', list = opts(); box.dataset.n = list.length;
+      for (const o of list) {
+        const b = el('button', 'tile', box); b.type = 'button'; if (o.label) b.setAttribute('aria-label', o.label); else if (o.v) b.setAttribute('aria-label', o.v);
+        o.sample(el('span', 'sample', b));
+        el('span', 'cap', b).textContent = o.label || '';
+        b.classList.toggle('on', cur === o.v);
+        b.onclick = () => { if ((eff ? eff() : st[key] || '') === o.v) return; st[key] = o.v; card.data[key] = o.v; after && after(); paint(); save(); audio.unlock(); audio.sfx('tick'); };
+      }
+    };
+    paint(); return paint;
+  };
+  const none = (s) => s.classList.add('none');
+  const paperVar = () => { pane.deco.style.setProperty('--paper', st.pc || card.theme.paper.base); pane.deco.classList.toggle('dk', isDark()); };
   const reDeco = () => { card.applyTheme(); };
-  const rp = [];
-  rp.push(chipRow(pane.deco.querySelector('#d-tr'), own.concat(Object.entries(TREES).map(([k, t]) => [k, t.label])), 'tr', () => regrow()));
+  const rp = [paperVar]; paperVar();
+  // 树：五种长法，各用现在这个名字长一棵小的
+  const treeOf = () => st.tr || { pine: 'ink', berry: 'snow' }[st.theme] || st.theme;
+  rp.push(tileRow(pane.deco.querySelector('#d-tr'), 'trees', () => Object.entries(TREES).map(([k, t]) => ({ v: k, label: t.label, sample: (sm) => {
+    const c = el('canvas', '', sm); c.width = 150; c.height = 210;
+    try { const tree = t.make(seedOf(st), (st.to || '').trim(), isDark(), '#1f3327'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, 600, 840); tree.draw(og, 1, { time: 0, tx: 0.1, ty: 0 }); c.getContext('2d').drawImage(off, 55, 120, 490, 686, 0, 0, 150, 210); } catch (e) { /* 小样画不出来不影响选 */ }
+  } })), 'tr', () => regrow(), treeOf));
+  // 底色：纸样。第一块是模板自己的纸
+  const paintPc = tileRow(pane.deco.querySelector('#d-pc'), 'papers', () => [''].concat(isDark() ? DARK : LIGHT).map((v) => ({ v, label: '', sample: (sm) => { sm.classList.add('paper'); if (v) sm.style.backgroundColor = v; else { sm.style.backgroundImage = `url(${card.theme.paper.img})`; sm.style.backgroundSize = 'cover'; sm.style.backgroundBlendMode = 'normal'; } } })), 'pc', () => { card.applyTheme(); paperVar(); });
+  // 垂花、雪地：直接看图选。白色的两款只在深色纸上有
+  const decoOf = (k) => () => st[k] || card.theme.deco.split('/').pop();
+  const decoOpts = (pos) => () => DECOS.filter(([k]) => isDark() || (k !== 'snow' && k !== 'cut')).map(([k, label]) => ({ v: k, label, sample: (sm) => { if (k === 'none') return none(sm); sm.classList.add(pos); sm.style.backgroundImage = `url(assets/deco/${k}-${pos}.webp)`; } }));
+  rp.push(tileRow(pane.deco.querySelector('#d-gt'), 'strips', decoOpts('top'), 'gt', reDeco, decoOf('gt')));
+  rp.push(tileRow(pane.deco.querySelector('#d-gb'), 'strips', decoOpts('bottom'), 'gb', reDeco, decoOf('gb')));
+  // 灯串：三颗小灯
+  const bulbs = (cs) => (sm) => { sm.classList.add('night'); for (const c of cs) el('i', '', sm).style.setProperty('--c', c); };
+  rp.push(tileRow(pane.deco.querySelector('#d-bulb'), 'dots', () => [{ v: '', label: '原配', sample: bulbs(card.theme.bulbs) }].concat(Object.entries(BULBS).map(([k, bd]) => ({ v: k, label: bd.label, sample: bd.c ? bulbs(bd.c) : (sm) => { sm.classList.add('night'); none(sm); } }))), 'bulb'));
+  // 名字的字：就用这个名字写给你看
+  const word = (css) => (sm) => { const n = (st.to || '').trim() || 'Noel'; sm.classList.add('word'); sm.style.fontFamily = css; sm.textContent = isCJK(n) ? n.slice(0, 2) : n.slice(0, 3); };
+  rp.push(tileRow(pane.deco.querySelector('#d-nf'), 'dots', () => [{ v: '', label: '原配', sample: word(card.theme.nameFont) }].concat(Object.entries(MSG_FONTS).map(([k, f]) => ({ v: k, label: f.label, sample: word(f.css) }))), 'nf', reDeco));
+  { const sw = pane.deco.querySelector('#d-snow'); const paint = () => { const on = st.snowfall !== 'off'; sw.classList.toggle('on', on); sw.setAttribute('aria-checked', on); };
+    sw.onclick = () => { st.snowfall = st.snowfall === 'off' ? '' : 'off'; card.data.snowfall = st.snowfall; paint(); save(); audio.unlock(); audio.sfx('tick'); }; rp.push(paint); paint(); }
+  rp.push(paintPc);
   const rnd = (a) => a[Math.floor(Math.random() * a.length)];
   pane.deco.querySelector('#d-rand').onclick = () => {
-    const dk = card.theme.glow === 'lighter';
+    const dk = isDark();
     Object.assign(st, { tr: rnd(Object.keys(TREES)), pc: rnd([''].concat(dk ? DARK : LIGHT)), gt: rnd(DECOS.filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], gb: rnd(DECOS.slice(0, 5).filter(([k]) => dk || (k !== 'snow' && k !== 'cut')))[0], bulb: rnd(['', 'warm', 'multi', 'gold']), nf: rnd(['', 'kai', 'song', 'cang', 'brush']) });
     for (const k of ['tr', 'pc', 'gt', 'gb', 'bulb', 'nf']) card.data[k] = st[k];
-    card.applyTheme(); rp.forEach((f) => f()); paintPc(); save(); audio.unlock(); audio.sfx('paper'); regrow();
+    card.applyTheme(); rp.forEach((f) => f()); save(); audio.unlock(); audio.sfx('paper'); regrow();
   };
-  rp.push(chipRow(pane.deco.querySelector('#d-gt'), own.concat(DECOS), 'gt', reDeco));
-  rp.push(chipRow(pane.deco.querySelector('#d-gb'), own.concat(DECOS), 'gb', reDeco));
-  rp.push(chipRow(pane.deco.querySelector('#d-bulb'), own.concat(Object.entries(BULBS).map(([k, b]) => [k, b.label])), 'bulb'));
-  rp.push(chipRow(pane.deco.querySelector('#d-snow'), [['', '飘'], ['off', '不飘']], 'snowfall'));
-  rp.push(chipRow(pane.deco.querySelector('#d-nf'), own.concat(Object.entries(MSG_FONTS).map(([k, f]) => [k, f.label])), 'nf', reDeco));
 
   // —— 02 贴纸 ——
   pane.stick.innerHTML = `<div class="field"><label>文字</label><div class="row"><input class="inp" id="s-text" maxlength="16" autocomplete="off" spellcheck="false"><button class="btn" id="s-add" type="button">贴上</button></div></div><div class="field"><label>画笔</label><div class="chips" id="s-pen"></div></div><div class="field"><label>贴纸 <span class="count" id="s-count"></span></label><div class="tray"></div></div>`;
@@ -243,8 +269,8 @@ export function startStudio(root, st) {
     <div class="field"><label>火漆</label><div class="chips" id="k-color"></div></div>
     <div class="field"><label>印记</label><div class="chips" id="k-motif"></div></div>
     <div class="field"><button class="btn red wide" id="k-stamp" type="button">盖章</button></div>
-    <div class="field"><label>信封</label><div class="chips" id="k-env"></div></div>
-    <div class="field"><label>内衬</label><div class="chips" id="k-liner"></div></div>
+    <div class="field"><label>信封</label><div id="k-env"></div></div>
+    <div class="field"><label>内衬</label><div id="k-liner"></div></div>
     <div class="field"><label>哪天打开</label><div class="chips" id="k-date"></div></div>
     <div class="field"><label>音乐</label><div class="chips" id="k-music"></div></div>`;
   const colorEl = pane.seal.querySelector('#k-color'), motifEl = pane.seal.querySelector('#k-motif'), dateEl = pane.seal.querySelector('#k-date'), musicEl = pane.seal.querySelector('#k-music');
@@ -256,8 +282,9 @@ export function startStudio(root, st) {
   }
   paintSealChips();
   const reEnv = () => { stage.applyTheme(); applySeal(); env.setDate(parseDate(st.date)); };
-  chipRow(pane.seal.querySelector('#k-env'), [['', '跟模板'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']], 'ev', reEnv);
-  chipRow(pane.seal.querySelector('#k-liner'), [['', '跟模板'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']], 'ln', reEnv);
+  const envRp = [];
+  envRp.push(tileRow(pane.seal.querySelector('#k-env'), 'envs', () => [['', '原配'], ['ink', '米白'], ['foil', '墨绿'], ['cut', '象牙'], ['type', '浅灰'], ['snow', '牛皮']].map(([k, label]) => ({ v: k, label, sample: (sm) => { const e = (k ? themeById(k) : card.theme).env; sm.classList.add('s-env'); sm.style.backgroundColor = e.base; if (e.img) sm.style.backgroundImage = `url(${e.img})`; } })), 'ev', reEnv));
+  envRp.push(tileRow(pane.seal.querySelector('#k-liner'), 'envs', () => [['', '原配'], ['ink', '条纹'], ['foil', '圆点'], ['cut', '格子'], ['type', '花体字'], ['snow', '星星']].map(([k, label]) => ({ v: k, label, sample: (sm) => { const l = (k ? themeById(k) : card.theme).liner; sm.classList.add('s-liner'); sm.style.backgroundImage = `url(${linerURL(l.kind, l.a, l.b)})`; sm.style.backgroundSize = ({ stripe: 20, dots: 16, plaid: 28, type: 104 }[l.kind] || 24) + 'px auto'; } })), 'ln', reEnv));
   const stampBtn = pane.seal.querySelector('#k-stamp');
   const paintStamp = () => { stampBtn.textContent = st.stamped ? '重盖' : '盖章'; env.sealBox.classList.toggle('pulse', false); };
   async function stamp() {
