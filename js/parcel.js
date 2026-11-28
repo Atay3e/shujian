@@ -1,143 +1,253 @@
-// 包裹：贺卡和小礼物一起装进一只扎着丝带的盒子里。收到的人先拆包裹（解丝带、掀盖子），再拿出里面的东西。
-// 小礼物有两种：券卡（可以做成刮刮乐，刮开才看得见写了什么）、拍立得（自己传一张照片，配上相框和一句话）。
-import { el, tween, wait, ease, clamp, TAU } from './core.js';
+// 包裹（第二版）：一只真的有深度的盒子。先是打开的，底下垫着拉菲草，自己把贺卡、拍立得、券卡、小物件摆进去；
+// 摆好以后镜头斜过来，盖子落下、丝带缠上、蝴蝶结弹出来（3D），再回到正上方给盒面贴装饰。
+// 收到的人反过来：解丝带、掀盖子，看见里面摆着的东西，一件一件拿出来。
+import { el, tween, wait, ease, clamp, rng, TAU } from './core.js';
 import { linerURL } from './envelope.js';
 import { audio } from './audio.js';
 
-// 包装纸、丝带、券卡的样式
-export const WRAPS = { stripe: ['条纹', 'stripe', '#b3312a', '#f6efe0'], dots: ['圆点', 'dots', '#1f4a37', '#f3e3b6'], plaid: ['格子', 'plaid', '#a4262b', '#f7f2e7'], stars: ['星星', 'stars', '#1c3a2c', '#e2c273'], kraft: ['牛皮纸', null, '#b89a74', ''], script: ['花体字', 'type', '#a4262b', '#f7f2e7'] };
-export const RIBBONS = { red: '#b3261f', gold: '#c9a14a', green: '#1f5a41', cream: '#f4ead2', twine: '#9c7a4e' };
+export const BOX = { S: 480, WALL: 16, IN: 448, D: 150 };
+// 每种东西最多放几件；每件占多少「体积」（盒子算 100）。纸做的又薄又平，按面积折一半；小物件有厚度，按面积算足再加高度
+export const LIMITS = { e: 1, p: 2, c: 3, o: 4, s: 6 };
+export const KIND_NAME = { e: '贺卡', p: '拍立得', c: '券卡', o: '小物件', s: '贴纸' };
+export const OBJECTS = { bear: ['小熊', 112, 13], candle: ['香薰蜡烛', 92, 10], globe: ['雪球', 100, 12], cocoa: ['热可可', 106, 11], ginger: ['姜饼人', 100, 9], bell: ['铃铛', 92, 10], snowman: ['雪人', 96, 11], bauble: ['彩球', 88, 9], gift: ['小礼盒', 100, 12] };
+export const FILLERS = { kraft: ['牛皮色', ['#c9a877', '#b8935f', '#dcc095']], cream: ['奶白', ['#efe4cd', '#e2d3b6', '#faf3e3']], red: ['圣诞红', ['#b3312a', '#96241f', '#cf5046']], green: ['松绿', ['#2f6a4a', '#23523a', '#4a8a66']], mix: ['红绿白', ['#b3312a', '#2f6a4a', '#efe4cd']] };
+export const PATTERNS = { plain: '素色', stripe: '条纹', dots: '圆点', plaid: '格子', stars: '星星' };
+export const WRAP_COLORS = ['#b3312a', '#1f4a37', '#c3a67f', '#f3ead6', '#7a1f2b', '#2b2521', '#d8a23a'];
+export const RIBBON_COLORS = ['#c9a14a', '#b3261f', '#1f5a41', '#f4ead2', '#9c7a4e', '#2b2521'];
 export const COUPON_STYLES = { cream: '奶油', green: '松绿', kraft: '牛皮', red: '圣诞红' };
 export const COUPON_IDEAS = ['吵架赦免卡', '抱抱券', '奶茶券', '听你的券', '不洗碗券', '愿望券'];
-export const MAX_GIFTS = 4;
-export const BOX_DEFAULTS = { p: 'stripe', r: 'gold', s: 1, k: [] };
-// 包裹上最多贴四枚贴纸，位置是定好的（避开丝带、吊牌和邮票）
-export const BOX_STICKERS = ['holly', 'cane', 'ginger', 'bell', 'star', 'mitten', 'snowman', 'wreath', 'gift', 'cone'];
-const SPOTS = [[352, 356, 96, 9], [112, 118, 88, -11], [366, 190, 70, 14], [150, 300, 66, -6]];
-const wrapBg = (id) => { const w = WRAPS[id] || WRAPS.stripe; return w[1] ? `url(${linerURL(w[1], w[2], w[3])})` : `linear-gradient(${w[2]}, ${w[2]}), url(assets/paper/neutral.webp)`; };
-export const wrapSample = (sm, id) => { const w = WRAPS[id] || WRAPS.stripe; sm.style.backgroundColor = w[2]; sm.style.backgroundImage = wrapBg(id); sm.style.backgroundRepeat = 'repeat'; sm.style.backgroundSize = w[1] ? ({ stripe: 20, dots: 16, plaid: 28, type: 104 }[w[1]] || 24) + 'px auto' : '160px'; if (!w[1]) sm.style.backgroundBlendMode = 'multiply'; };
+export const BOX_DEFAULTS = { c: '#b3312a', p: 'stripe', r: '#c9a14a', f: 'kraft', s: 1, t: 1, k: [] };
 
-// —— 一件小礼物的样子 ——
+const hex = (c) => { const n = parseInt(String(c).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const mix = (c, to, k) => { const a = hex(c), b = hex(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+const lum = (c) => { const [r, g, b] = hex(c); return (r * 299 + g * 587 + b * 114) / 255000; };
+const okHex = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : d);
+// 包装纸：底色 + 花纹。花纹的第二种颜色自动配（深底配奶白，浅底配深一号的同色）
+export function wrapBg(box, size = 1) {
+  const c = okHex(box.c, BOX_DEFAULTS.c), second = lum(c) > 0.62 ? mix(c, '#5a3d2b', 0.5) : '#f6efe0';
+  const kind = { stripe: 'stripe', dots: 'dots', plaid: 'plaid', stars: 'stars' }[box.p];
+  if (!kind) return { color: c, image: 'url(assets/paper/neutral.webp)', size: 200 * size + 'px', blend: 'multiply' };
+  const [a, b] = kind === 'stripe' || kind === 'plaid' ? [second, c] : [c, second];
+  return { color: c, image: `url(${linerURL(kind, a, b)})`, size: ({ stripe: 48, dots: 36, plaid: 64 }[kind] || 54) * size + 'px auto', blend: 'normal' };
+}
+export function paintWrap(node, box, size) { const w = wrapBg(box, size); node.style.backgroundColor = w.color; node.style.backgroundImage = w.image; node.style.backgroundSize = w.size; node.style.backgroundBlendMode = w.blend; node.style.backgroundRepeat = 'repeat'; }
+
+// —— 每件东西在盒子里占多大（盒内 448×448）、多少体积、在第几层 ——
+export function specOf(it) {
+  if (it.k === 'e') return { w: 200, h: 274, vol: 18, layer: 0 };
+  if (it.k === 'p') return { w: 120, h: 142, vol: 6, layer: 1 };
+  if (it.k === 'c') return { w: 168, h: 99, vol: 5, layer: 1 };
+  if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.bear; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
+  return { w: 62, h: 62, vol: 0, layer: 3 };
+}
+export const volOf = (items) => items.reduce((s, it) => s + specOf(it).vol, 0);
+export const countOf = (items, k) => items.filter((it) => it.k === k).length;
+export const canAdd = (items, it) => countOf(items, it.k) < LIMITS[it.k] && volOf(items) + specOf(it).vol <= 100;
+const halfBox = (it) => { const s = specOf(it), a = ((it.r || 0) * Math.PI) / 180, c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a)); return [(s.w * c + s.h * n) / 2, (s.w * n + s.h * c) / 2]; };
+// 吸附：不管拖到哪，放手时都收回盒子里面（按它转过以后的外框算，一点都不出边）
+export function snapIn(it) { const [hw, hh] = halfBox(it), m = 6; it.x = Math.round(clamp(it.x, hw + m, BOX.IN - hw - m)); it.y = Math.round(clamp(it.y, hh + m, BOX.IN - hh - m)); return it; }
+// 新放进来的东西：在盒子里挑一个和别的东西叠得最少的位置
+export function placeNew(items, it, seed = 1) {
+  const r = rng(seed * 7919 + items.length * 131), s = specOf(it); it.r = s.layer === 2 ? 0 : Math.round(r.range(-11, 11));
+  let best = null;
+  for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 7; gx++) {
+    const c = snapIn({ ...it, x: 40 + gx * 61, y: 40 + gy * 61 }), [hw, hh] = halfBox(c); let over = 0;
+    for (const o of items) { if (specOf(o).layer === 0 && s.layer !== 0) { over += 0.15 * Math.max(0, 1 - Math.hypot(o.x - c.x, o.y - c.y) / 200); continue; } const [ow, oh] = halfBox(o); const dx = Math.min(c.x + hw, o.x + ow) - Math.max(c.x - hw, o.x - ow), dy = Math.min(c.y + hh, o.y + oh) - Math.max(c.y - hh, o.y - oh); if (dx > 0 && dy > 0) over += (dx * dy) / (hw * hh * 4); }
+    const score = over + r() * 0.05 + (Math.hypot(c.x - 224, c.y - 224) / 448) * 0.08;
+    if (!best || score < best.score) best = { score, x: c.x, y: c.y };
+  }
+  it.x = best.x; it.y = best.y; return it;
+}
+
+// —— 一件小礼物的样子（券卡、拍立得）。券卡中间那一大块是刮刮乐：刮开看到的就是券名 ——
 export function giftEl(g, ctx = {}) {
   if (g.k === 'p') {
-    const p = el('div', 'gift polaroid');
-    el('i', 'pl-tape', p);
+    const p = el('div', 'gift polaroid'); el('i', 'pl-tape', p);
     const ph = el('div', 'pl-photo', p); if (g.img) ph.style.backgroundImage = `url(data:image/jpeg;base64,${g.img})`; else ph.classList.add('empty');
-    el('div', 'pl-cap', p).textContent = g.c || '';
-    return p;
+    el('div', 'pl-cap', p).textContent = g.c || ''; return p;
   }
   const c = el('div', 'gift coupon c-' + (COUPON_STYLES[g.s] ? g.s : 'cream'));
-  const stub = el('div', 'cp-stub', c); el('span', '', stub).textContent = 'GIFT'; el('b', '', stub).textContent = String((ctx.no || 1)).padStart(3, '0');
+  const stub = el('div', 'cp-stub', c); el('span', '', stub).textContent = 'GIFT'; el('b', '', stub).textContent = String(ctx.no || 1).padStart(3, '0');
   const main = el('div', 'cp-main', c);
-  main.insertAdjacentHTML('beforeend', '<svg class="cp-doodle" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 6l5.5 15.5L52 23 39 33l4.5 16L30 39.5 16.5 49 21 33 8 23l16.5-1.5z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M6 8c3 1 5 3 6 6M52 46c2 2 3 4 3 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>');
-  el('div', 'cp-title', main).textContent = g.t || '';
-  const sec = el('div', 'cp-secret', main); el('span', '', sec).textContent = g.d || '';
-  if (g.x && (g.d || '').trim() && !g._done) el('canvas', 'cp-foil', sec);
+  el('div', 'cp-line', main).textContent = g.d || '';
+  const sec = el('div', 'cp-secret', main), name = el('span', '', sec), t = (g.t || '').trim(); name.textContent = t; name.style.fontSize = (t.length <= 4 ? 50 : t.length <= 6 ? 42 : t.length <= 8 ? 34 : 28) + 'px';
+  if (g.sc && t && !g._done) el('canvas', 'cp-foil', sec);
   const foot = el('div', 'cp-foot', main); el('span', '', foot).textContent = ctx.to ? `给 ${ctx.to}` : ''; el('span', '', foot).textContent = ctx.from ? `${ctx.from} 兑付` : '';
   return c;
 }
-// 刮刮乐那层银箔：画一层带小星星的箔，手指划过的地方擦掉；擦掉大半就整层揭开
 function foil(cv, onDone) {
-  const r = cv.getBoundingClientRect(), W = (cv.width = Math.round(cv.offsetWidth * 2)), H = (cv.height = Math.round(cv.offsetHeight * 2)), g = cv.getContext('2d');
+  const W = (cv.width = Math.round(cv.offsetWidth * 2) || 2), H = (cv.height = Math.round(cv.offsetHeight * 2) || 2), g = cv.getContext('2d');
   const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#d9c58a'); gr.addColorStop(0.35, '#f4e7b9'); gr.addColorStop(0.6, '#c9ae68'); gr.addColorStop(1, '#ead9a4');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(120,90,30,.28)'; for (let y = 14; y < H; y += 30) for (let x = (y / 30) % 2 ? 16 : 36; x < W; x += 40) { g.beginPath(); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, q = k % 2 ? 2.4 : 7; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
+  g.fillStyle = 'rgba(120,90,30,.28)'; for (let y = 16; y < H; y += 32) for (let x = (y / 32) % 2 ? 18 : 40; x < W; x += 44) { g.beginPath(); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, q = k % 2 ? 2.6 : 7.5; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
   if (!onDone) return;
   let down = false, last = null, moves = 0;
   const at = (e) => { const b = cv.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * W, ((e.clientY - b.top) / b.height) * H]; };
-  const rub = (e) => { const [x, y] = at(e); g.globalCompositeOperation = 'destination-out'; g.lineWidth = 46; g.lineCap = 'round'; g.beginPath(); g.moveTo(...(last || [x, y])); g.lineTo(x, y); g.stroke(); g.beginPath(); g.arc(x, y, 23, 0, TAU); g.fill(); last = [x, y];
-    if (++moves % 7 === 0) { audio.sfx('tick', { gain: 0.03 }); const d = g.getImageData(0, 0, W, H).data; let clear = 0, n = 0; for (let i = 3; i < d.length; i += 64) { n++; if (d[i] < 40) clear++; } if (clear / n > 0.52) { cv.style.pointerEvents = 'none'; cv.classList.add('gone'); onDone(); } } };
+  const rub = (e) => { const [x, y] = at(e); g.globalCompositeOperation = 'destination-out'; g.lineWidth = 52; g.lineCap = 'round'; g.beginPath(); g.moveTo(...(last || [x, y])); g.lineTo(x, y); g.stroke(); g.beginPath(); g.arc(x, y, 26, 0, TAU); g.fill(); last = [x, y];
+    if (++moves % 7 === 0) { audio.sfx('tick', { gain: 0.03 }); const d = g.getImageData(0, 0, W, H).data; let clear = 0, n = 0; for (let i = 3; i < d.length; i += 64) { n++; if (d[i] < 40) clear++; } if (clear / n > 0.5) { cv.style.pointerEvents = 'none'; cv.classList.add('gone'); onDone(); } } };
   cv.addEventListener('pointerdown', (e) => { down = true; last = null; cv.setPointerCapture(e.pointerId); audio.unlock(); rub(e); e.preventDefault(); e.stopPropagation(); });
   cv.addEventListener('pointermove', (e) => { if (down) rub(e); });
   const up = () => { down = false; last = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  void r;
 }
 export function paintFoils(root, live, onDone) { root.querySelectorAll('.cp-foil').forEach((cv) => foil(cv, live ? onDone : null)); }
-
-// 把一件礼物按比例放进一个固定大小的格子里（缩略图、预览都用它）
 export function giftThumb(g, scale, ctx) {
   const w = g.k === 'p' ? 300 : 400, h = g.k === 'p' ? 356 : 236, box = el('div', 'gift-thumb');
   box.style.width = w * scale + 'px'; box.style.height = h * scale + 'px';
   const inner = giftEl(g, ctx); inner.style.transform = `scale(${scale})`; box.appendChild(inner);
-  requestAnimationFrame(() => paintFoils(box, false));
-  return box;
+  requestAnimationFrame(() => paintFoils(box, false)); return box;
 }
-// 点开看一件礼物：放大到屏幕中间，券卡可以刮
-export function openGift(root, g, ctx) {
-  const m = el('div', 'gift-modal', root), w = g.k === 'p' ? 300 : 400, h = g.k === 'p' ? 356 : 236;
-  const sc = Math.min(1.5, (root.clientWidth * 0.86) / w, (root.clientHeight * 0.7) / h);
+export const objectSrc = (id) => `assets/objects/${OBJECTS[id] ? id : 'bear'}.webp`;
+// 点开看一件：放大到屏幕中间。券卡可以刮，拍立得会慢慢显影，小物件轻轻晃
+export function openGift(root, g, ctx = {}) {
+  const m = el('div', 'gift-modal', root), obj = g.k === 'o', w = obj ? 300 : g.k === 'p' ? 300 : 400, h = obj ? 300 : g.k === 'p' ? 356 : 236;
+  const sc = Math.min(1.5, (root.clientWidth * 0.86) / w, (root.clientHeight * 0.66) / h);
   const holder = el('div', 'gm-holder', m); holder.style.width = w * sc + 'px'; holder.style.height = h * sc + 'px';
-  const inner = giftEl(g, ctx); inner.style.transform = `scale(${sc})`; holder.appendChild(inner);
+  if (obj) { const im = el('img', 'gm-obj', holder); im.src = objectSrc(g.id); im.alt = ''; el('div', 'gm-name', m).textContent = (OBJECTS[g.id] || [''])[0]; }
+  else { const inner = giftEl(g, ctx); inner.style.transform = `scale(${sc})`; holder.appendChild(inner); if (g.k === 'p') inner.classList.add('develop'); }
   const x = el('button', 'fab round gm-x', m); x.type = 'button'; x.setAttribute('aria-label', '收起'); x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 260); };
+  const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 260); ctx.onClose && ctx.onClose(); };
   x.onclick = close; m.addEventListener('pointerdown', (e) => { if (e.target === m) close(); });
   audio.sfx('paper', { gain: 0.08 });
-  requestAnimationFrame(() => paintFoils(holder, true, () => { g._done = true; audio.sfx('sparkle'); holder.classList.add('won'); if (ctx && ctx.onScratched) ctx.onScratched(g); }));
-  if (g.k === 'p') { inner.classList.add('develop'); }
+  requestAnimationFrame(() => paintFoils(holder, true, () => { g._done = true; audio.sfx('sparkle'); holder.classList.add('won'); }));
   return m;
 }
-// 拆完包裹以后，小礼物排在贺卡旁边
-export function giftShelf(root, gifts, ctx) {
-  const shelf = el('div', 'gift-shelf', root);
-  const paint = () => { shelf.innerHTML = ''; gifts.forEach((g, i) => { const t = giftThumb(g, g.k === 'p' ? 0.36 : 0.34, { ...ctx, no: i + 1 }); t.style.setProperty('--r', [-5, 4, -3, 6][i % 4] + 'deg'); t.style.animationDelay = i * 0.09 + 's'; t.classList.add('pop'); t.onclick = () => openGift(root, g, { ...ctx, no: i + 1, onScratched: () => setTimeout(paint, 900) }); shelf.appendChild(t); }); };
-  paint(); return shelf;
-}
-
 // 一枚邮票：齿孔边的小纸片，中间印着这张卡的那棵树
 export function stampCanvas(tree, paper, size = 92) {
   const W = size, H = Math.round(size * 1.22), c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; const g = c.getContext('2d'); g.scale(2, 2);
-  g.fillStyle = '#fffdf6'; g.fillRect(0, 0, W, H);
-  g.globalCompositeOperation = 'destination-out'; const n = 9, m = 11;
-  for (let i = 0; i <= n; i++) for (const y of [0, H]) { g.beginPath(); g.arc((i * W) / n, y, 3.6, 0, TAU); g.fill(); }
-  for (let i = 0; i <= m; i++) for (const x of [0, W]) { g.beginPath(); g.arc(x, (i * H) / m, 3.6, 0, TAU); g.fill(); }
+  g.fillStyle = '#fffdf6'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i <= 9; i++) for (const y of [0, H]) { g.beginPath(); g.arc((i * W) / 9, y, 3.6, 0, TAU); g.fill(); }
+  for (let i = 0; i <= 11; i++) for (const x of [0, W]) { g.beginPath(); g.arc(x, (i * H) / 11, 3.6, 0, TAU); g.fill(); }
   g.globalCompositeOperation = 'source-over'; g.fillStyle = paper || '#1c3a2c'; g.fillRect(9, 9, W - 18, H - 18);
   if (tree) { const off = document.createElement('canvas'); off.width = 600; off.height = 840; try { tree.draw(off.getContext('2d'), 1, { time: 0, tx: 0, ty: 0 }); g.drawImage(off, 60, 110, 480, 640, 11, 11, W - 22, ((W - 22) * 640) / 480); } catch (e) { /* 画不出来就留一块纯色 */ } }
   return c;
 }
+// 拉菲草：一堆折成锯齿的细纸条，乱乱地铺满盒底
+const fillCache = new Map();
+export function fillerURL(id) {
+  if (fillCache.has(id)) return fillCache.get(id);
+  const cols = (FILLERS[id] || FILLERS.kraft)[1], S = BOX.IN, c = document.createElement('canvas'); c.width = c.height = S * 1.5; const g = c.getContext('2d'), r = rng(id.length * 97 + 5); g.scale(1.5, 1.5);
+  g.fillStyle = mix(cols[1], '#1a0d05', 0.5); g.fillRect(0, 0, S, S); g.lineJoin = 'miter'; g.lineCap = 'butt';
+  for (let i = 0; i < 760; i++) {
+    const col = cols[r.int(0, cols.length - 1)], shade = mix(col, r() < 0.5 ? '#000000' : '#ffffff', r.range(0, 0.22) * (i < 300 ? 1.6 : 1));
+    let x = r.range(-20, S + 20), y = r.range(-20, S + 20); const a = r.range(0, TAU), n = r.int(4, 9), seg = r.range(8, 13), amp = r.range(5, 9), w = r.range(4, 6.5), pts = [[x, y]];
+    for (let k = 1; k <= n; k++) { x += Math.cos(a) * seg; y += Math.sin(a) * seg; const s = k % 2 ? 1 : -1; pts.push([x + Math.cos(a + Math.PI / 2) * amp * s, y + Math.sin(a + Math.PI / 2) * amp * s]); }
+    g.shadowColor = 'rgba(20,10,0,.45)'; g.shadowBlur = 3; g.shadowOffsetY = 1.6; g.strokeStyle = shade; g.lineWidth = w; g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke();
+    g.shadowColor = 'transparent'; g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 1; g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p[0] - 1, p[1] - 1.4) : g.moveTo(p[0] - 1, p[1] - 1.4))); g.stroke();
+  }
+  const url = c.toDataURL('image/jpeg', 0.86); fillCache.set(id, url); return url;
+}
 
-const BOW = '<svg viewBox="0 0 200 150" aria-hidden="true"><g fill="var(--rib)" stroke="var(--rib-d)" stroke-width="3" stroke-linejoin="round"><path d="M100 78C72 30 30 22 16 44c-12 20 6 46 34 50 20 3 38-4 50-16z"/><path d="M100 78c28-48 70-56 84-34 12 20-6 46-34 50-20 3-38-4-50-16z"/><path d="M92 84c-16 14-34 34-44 58l20-8 8 14c8-22 16-40 26-56z"/><path d="M108 84c16 14 34 34 44 58l-20-8-8 14c-8-22-16-40-26-56z"/></g><g fill="none" stroke="var(--rib-l)" stroke-width="4" stroke-linecap="round" opacity=".7"><path d="M34 46c10-8 26-4 40 8"/><path d="M166 46c-10-8-26-4-40 8"/></g><ellipse cx="100" cy="80" rx="17" ry="15" fill="var(--rib)" stroke="var(--rib-d)" stroke-width="3"/></svg>';
+// 缎带蝴蝶结：两个环（能看见环里面暗的那一面）、中间的结、两条带尖角的飘带
+const BOW = '<svg viewBox="0 0 300 250" aria-hidden="true"><defs><linearGradient id="bwA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--rib-l)"/><stop offset=".45" style="stop-color:var(--rib)"/><stop offset="1" style="stop-color:var(--rib-d)"/></linearGradient><linearGradient id="bwB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--rib-d)"/><stop offset="1" style="stop-color:var(--rib-dd)"/></linearGradient><linearGradient id="bwC" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--rib-d)"/><stop offset=".5" style="stop-color:var(--rib-l)"/><stop offset="1" style="stop-color:var(--rib-d)"/></linearGradient></defs>'
+  + '<g id="bwTail"><path d="M140 120C120 150 96 186 78 236l26-14 12 26c10-44 26-84 44-118z" fill="url(#bwA)"/><path d="M140 120c-12 20-24 42-34 66 8-8 20-12 30-12 6-18 14-36 24-52z" fill="var(--rib-dd)" opacity=".35"/></g><use href="#bwTail" transform="translate(300 0) scale(-1 1)"/>'
+  + '<g id="bwLoop"><path d="M150 112C112 52 44 30 20 66c-22 34 10 84 66 84 28 0 50-14 64-38z" fill="url(#bwA)"/><path d="M138 110C108 78 66 64 48 82c-14 16 4 42 36 44 22 1 40-6 54-16z" fill="url(#bwB)"/><path d="M30 70c14-22 48-20 80 4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M96 148c20-4 38-16 52-34" fill="none" stroke="var(--rib-dd)" stroke-width="3" stroke-linecap="round" opacity=".35"/></g><use href="#bwLoop" transform="translate(300 0) scale(-1 1)"/>'
+  + '<rect x="126" y="88" width="48" height="50" rx="16" fill="url(#bwC)"/><path d="M138 92c-3 14-3 28 0 42M162 92c3 14 3 28 0 42" fill="none" stroke="var(--rib-dd)" stroke-width="2" opacity=".4"/><path d="M146 92c-2 12-2 26 0 40" fill="none" stroke="#fff" stroke-width="2.5" opacity=".3"/></svg>';
 
 export class Parcel {
-  // o: { box: {p, r, s}, to, tree, paper, peek: [小礼物…] }
+  // o: { box, tree, paper, items, ctx:{to, from, env, seal}, editable, onChange, onSelect, onRemove, onPick }
   constructor(o = {}) {
-    this.el = el('div', 'parcel');
-    el('div', 'pc-shadow', this.el);
-    this.base = el('div', 'pc-base', this.el); el('div', 'pc-tissue', this.base);
-    this.peek = el('div', 'pc-peek', this.base);
-    this.lid = el('div', 'pc-lid', this.el);
-    this.ribV = el('i', 'pc-rib v', this.lid); this.ribH = el('i', 'pc-rib h', this.lid);
-    this.stamp = el('div', 'pc-stamp', this.lid);
-    this.tag = el('div', 'pc-tag', this.lid); el('i', '', this.tag).textContent = 'To'; this.tagName = el('b', '', this.tag);
-    this.bow = el('button', 'pc-bow', this.lid); this.bow.type = 'button'; this.bow.setAttribute('aria-label', '拆开'); this.bow.innerHTML = BOW;
-    this.update(o);
+    this.el = el('div', 'parcel'); this.rig = el('div', 'bx', this.el);
+    el('div', 'bx-shadow', this.rig);
+    this.floor = el('div', 'bx-floor', this.rig); this.fill = el('div', 'bx-fill', this.floor); this.layer = el('div', 'bx-items', this.floor);
+    this.walls = ['n', 's', 'w', 'e'].map((d) => { const w = el('div', 'bx-wall ' + d, this.rig); el('i', 'in', w); const out = el('i', 'out', w); el('b', 'rb', out); return w; });
+    this.lid = el('div', 'bx-lid', this.rig); this.top = el('div', 'lid-top', this.lid);
+    ['n', 's', 'w', 'e'].forEach((d) => { const s = el('i', 'lid-skirt ' + d, this.lid); el('b', 'rb', s); });
+    el('i', 'lid-rib v', this.top); el('i', 'lid-rib h', this.top);
+    this.stamp = el('div', 'pc-stamp', this.top);
+    this.tag = el('div', 'pc-tag', this.top); el('i', '', this.tag).textContent = 'To'; this.tagName = el('b', '', this.tag);
+    this.deco = el('div', 'lid-deco', this.top);
+    this.bow = el('div', 'pc-bow', this.top); this.bow.innerHTML = BOW;
+    this.o = {}; this.items = []; this.sel = null; this.closed = false; this.busy = false;
+    this._view(0, 0); this._lid(0, 0); this._vars(0, 0); this.lid.style.visibility = 'hidden';
+    this.update(o); this._bind();
   }
+  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); }
+  _lid(z, a) { this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
+  _vars(rp, bp) { this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); }
   update(o) {
-    Object.assign(this, { o: { ...(this.o || {}), ...o } }); o = this.o;
-    const b = { ...BOX_DEFAULTS, ...(o.box || {}) }, w = WRAPS[b.p] || WRAPS.stripe, rc = RIBBONS[b.r] || RIBBONS.gold;
-    wrapSample(this.lid, b.p); this.lid.style.backgroundSize = w[1] ? ({ stripe: 48, dots: 36, plaid: 64, type: 220 }[w[1]] || 54) + 'px auto' : '520px';
-    this.el.style.setProperty('--rib', rc); this.el.style.setProperty('--wrap', w[2]);
-    this.tagName.textContent = (o.to || '').trim(); this.tag.style.display = (o.to || '').trim() ? '' : 'none';
+    this.o = { ...this.o, ...o }; o = this.o; const b = (this.box = o.box || (o.box = { ...BOX_DEFAULTS }));
+    const rib = okHex(b.r, BOX_DEFAULTS.r), wrap = wrapBg(b).color, s = this.rig.style;
+    s.setProperty('--rib', rib); s.setProperty('--rib-l', mix(rib, '#ffffff', 0.42)); s.setProperty('--rib-d', mix(rib, '#1a0d05', 0.3)); s.setProperty('--rib-dd', mix(rib, '#1a0d05', 0.58));
+    s.setProperty('--wrap', wrap); s.setProperty('--wrap-d', mix(wrap, '#1a0d05', 0.28)); s.setProperty('--wrap-dd', mix(wrap, '#1a0d05', 0.52));
+    paintWrap(this.top, b); this.lid.querySelectorAll('.lid-skirt').forEach((n) => paintWrap(n, b)); this.rig.querySelectorAll('.bx-wall .out').forEach((n) => paintWrap(n, b));
+    this.fill.style.backgroundImage = `url(${fillerURL(FILLERS[b.f] ? b.f : 'kraft')})`;
+    const to = ((o.ctx && o.ctx.to) || '').trim(); this.tagName.textContent = to; this.tag.style.display = b.t && to ? '' : 'none';
     this.stamp.innerHTML = ''; this.stamp.style.display = b.s ? '' : 'none'; if (b.s && o.tree) this.stamp.appendChild(stampCanvas(o.tree, o.paper));
-    this.lid.querySelectorAll('.pc-stk').forEach((n) => n.remove());
-    (b.k || []).slice(0, 4).forEach((id, i) => { const im = el('img', 'pc-stk'); im.alt = ''; im.draggable = false; im.src = `assets/stickers/${id}.webp`; const [x, y, w, r] = SPOTS[i]; im.style.cssText = `left:${x}px;top:${y}px;width:${w}px;transform:translate(-50%,-50%) rotate(${r}deg)`; this.lid.insertBefore(im, this.bow); });
-    this.peek.innerHTML = ''; (o.peek || []).slice(0, 3).forEach((g, i) => { const t = giftThumb(g, 0.42, { to: o.to, no: i + 1 }); t.style.setProperty('--r', [-9, 7, -3][i] + 'deg'); this.peek.appendChild(t); });
+    this.deco.innerHTML = ''; (b.k || []).slice(0, 6).forEach((d, i) => { const im = el('img', 'lid-stk', this.deco); im.alt = ''; im.draggable = false; im.src = `assets/stickers/${d[0]}.webp`; im.style.left = d[1] + 'px'; im.style.top = d[2] + 'px'; im.style.setProperty('--r', (d[3] || 0) + 'deg'); im.dataset.i = i; });
+    if (o.items) this.setItems(o.items);
   }
-  fit(box) { const s = Math.min(1, (box.clientWidth * 0.82) / 480, (box.clientHeight * 0.66) / 480); this.el.style.setProperty('--ps', s); }
-  // 拆：丝带抽走 → 盖子掀起来飞开 → 里面的东西露出来
-  async open() {
-    if (this.opened) return; this.opened = true; this.bow.classList.remove('pulse');
-    audio.sfx('slide', { dur: 0.6 });
-    await tween(0.55, (t) => { this.bow.style.transform = `translate(-50%, -50%) scale(${1 - t}) rotate(${t * 70}deg)`; this.bow.style.opacity = 1 - t * t; this.ribV.style.transform = `scaleY(${1 - t})`; this.ribH.style.transform = `scaleX(${1 - t})`; }, { ease: ease.inOutCubic });
-    audio.sfx('paper');
-    await tween(0.35, (t) => { this.lid.style.transform = `translateY(${-16 * t}px) scale(${1 + 0.05 * t})`; this.lid.style.boxShadow = `0 ${30 + 40 * t}px ${40 + 30 * t}px -18px rgba(30,15,5,${0.55 - 0.2 * t})`; }, { ease: ease.outCubic });
-    await tween(0.6, (t) => { this.lid.style.transform = `translate(${t * 62}%, ${-16 - t * 340}px) scale(${1.05 + 0.1 * t}) rotate(${t * 16}deg)`; this.lid.style.opacity = 1 - clamp((t - 0.45) / 0.55); }, { ease: ease.inCubic });
-    this.lid.style.visibility = 'hidden';
-    const cols = ['#b3312a', '#e2c273', '#1f5a41', '#fff6e0', this.el.style.getPropertyValue('--rib')];
-    for (let i = 0; i < 34; i++) { const c = el('i', 'pc-confetti', this.el), a = (i / 34) * TAU + Math.random() * 0.5, d = 170 + Math.random() * 190; c.style.cssText = `background:${cols[i % 5]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 70}px;--rot:${(Math.random() - 0.5) * 900}deg;width:${6 + Math.random() * 7}px;height:${10 + Math.random() * 9}px;animation-delay:${Math.random() * 0.12}s`; setTimeout(() => c.remove(), 1700); }
-    this.peek.classList.add('up'); audio.sfx('sparkle');
-    await wait(1.05);
+  // 把盒子里的东西画出来。位置是盒内坐标（0–448），按层叠：贺卡最下面，纸片在中间，小物件和贴纸在上面
+  setItems(items) {
+    this.items = items; this.layer.innerHTML = ''; const ctx = this.o.ctx || {}; let no = 0;
+    [...items].sort((a, b) => specOf(a).layer - specOf(b).layer).forEach((it) => {
+      const s = specOf(it), n = el('div', 'bx-it k-' + it.k, this.layer); n._it = it; Object.defineProperty(it, '_n', { value: n, writable: true, enumerable: false, configurable: true });   // 不参与存盘
+      n.style.width = s.w + 'px'; n.style.height = s.h + 'px';
+      if (it.k === 'e') { n.classList.add('it-env'); const e = ctx.env || {}; n.style.backgroundColor = e.base || '#e6dcc7'; if (e.img) n.style.backgroundImage = `url(${e.img})`; const sl = el('i', 'ie-seal', n); sl.style.background = ctx.seal || '#a4262b'; el('span', 'ie-to', n).textContent = (ctx.to || '').trim(); }
+      else if (it.k === 'p' || it.k === 'c') n.appendChild(giftThumb(it, it.k === 'p' ? 0.4 : 0.42, { ...ctx, no: it.k === 'c' ? ++no : 0 }));
+      else { const im = el('img', '', n); im.alt = ''; im.draggable = false; im.src = it.k === 'o' ? objectSrc(it.id) : `assets/stickers/${it.id}.webp`; }
+      this._place(it);
+    });
+    if (this.sel && !items.includes(this.sel)) this.sel = null; this._paintSel();
   }
-  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translate(-50%, -50%) scale(calc(var(--ps) * ${1 - 0.1 * t})) translateY(${t * 60}px)`; }, { ease: ease.inCubic }); this.el.remove(); }
+  _place(it) { const n = it._n; if (!n) return; n.style.left = it.x + 'px'; n.style.top = it.y + 'px'; n.style.setProperty('--r', (it.r || 0) + 'deg'); }
+  _paintSel() { this.layer.querySelectorAll('.bx-it').forEach((n) => n.classList.toggle('sel', n._it === this.sel)); }
+  select(it) { this.sel = it || null; this._paintSel(); this.o.onSelect && this.o.onSelect(this.sel); }
+  fit(box, k = 0.7) { const s = Math.min(1, (box.clientWidth * 0.84) / 520, (box.clientHeight * k) / 520); this.el.style.setProperty('--ps', s); }
+  // 把屏幕上的点换成盒内坐标（只在正上方看的时候用）
+  _pt(e, node) { const b = node.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * node.offsetWidth, ((e.clientY - b.top) / b.height) * node.offsetHeight]; }
+  _bind() {
+    let drag = null;
+    this.layer.addEventListener('pointerdown', (e) => {
+      const n = e.target.closest('.bx-it'); if (!n || this.closed || this.busy) return;
+      if (!this.o.editable) { this.o.onPick && this.o.onPick(n._it, n); return; }
+      e.preventDefault(); audio.unlock(); this.select(n._it); const [x, y] = this._pt(e, this.layer);
+      drag = { it: n._it, dx: n._it.x - x, dy: n._it.y - y, n }; n.classList.add('drag'); this.layer.setPointerCapture(e.pointerId);
+    });
+    this.layer.addEventListener('pointermove', (e) => { if (!drag) return; const [x, y] = this._pt(e, this.layer); drag.it.x = x + drag.dx; drag.it.y = y + drag.dy; drag.out = x < -70 || y < -70 || x > BOX.IN + 70 || y > BOX.IN + 70; drag.n.classList.toggle('leaving', drag.out && drag.it.k !== 'e'); this._place(drag.it); });
+    const drop = () => { if (!drag) return; const d = drag; drag = null; d.n.classList.remove('drag', 'leaving');
+      if (d.out && d.it.k !== 'e') { audio.sfx('pluck'); this.o.onRemove && this.o.onRemove(d.it); return; }
+      snapIn(d.it); d.n.classList.add('snap'); this._place(d.it); setTimeout(() => d.n.classList.remove('snap'), 320); audio.sfx('tick'); this.o.onChange && this.o.onChange(); };
+    this.layer.addEventListener('pointerup', drop); this.layer.addEventListener('pointercancel', drop);
+    // 盒面上的贴纸：封好以后可以拖着挪，拖出盒子就拿掉
+    let sd = null;
+    this.deco.addEventListener('pointerdown', (e) => { const n = e.target.closest('.lid-stk'); if (!n || !this.o.editable || !this.closed || this.busy) return; e.preventDefault(); const [x, y] = this._pt(e, this.top), d = this.box.k[+n.dataset.i]; sd = { n, d, dx: d[1] - x, dy: d[2] - y }; this.deco.setPointerCapture(e.pointerId); });
+    this.deco.addEventListener('pointermove', (e) => { if (!sd) return; const [x, y] = this._pt(e, this.top); sd.d[1] = Math.round(x + sd.dx); sd.d[2] = Math.round(y + sd.dy); sd.out = x < -40 || y < -40 || x > 536 || y > 536; sd.n.style.left = sd.d[1] + 'px'; sd.n.style.top = sd.d[2] + 'px'; sd.n.style.opacity = sd.out ? 0.4 : 1; });
+    const sdrop = () => { if (!sd) return; const d = sd; sd = null; if (d.out) this.box.k.splice(this.box.k.indexOf(d.d), 1); else { d.d[1] = clamp(d.d[1], 34, 462); d.d[2] = clamp(d.d[2], 34, 462); } this.update({}); audio.sfx('stick'); this.o.onChange && this.o.onChange(); };
+    this.deco.addEventListener('pointerup', sdrop); this.deco.addEventListener('pointercancel', sdrop);
+  }
+  // 新东西飞进盒子：从上面落下来，弹一下
+  dropIn(it) { const n = it._n; if (!n) return; n.classList.add('drop'); setTimeout(() => n.classList.remove('drop'), 700); audio.sfx('stick'); }
+  setClosed(c) { this.closed = !!c; this.lid.style.visibility = c ? '' : 'hidden'; this._lid(0, c ? 1 : 0); this._vars(c ? 1 : 0, c ? 1 : 0); this._view(0, 0); this.el.classList.toggle('closed', this.closed); }
+  // 封箱：镜头斜过来 → 盖子落下 → 丝带缠上 → 蝴蝶结弹出来 → 镜头回到正上方
+  async seal() {
+    if (this.busy || this.closed) return; this.busy = true; this.select(null);
+    this.lid.style.visibility = ''; this._lid(460, 0); this._vars(0, 0);
+    await tween(0.9, (t) => this._view(56 * t, -30 * t), { ease: ease.inOutCubic });
+    audio.sfx('slide', { dur: 0.5 });
+    await tween(0.75, (t) => this._lid(460 * (1 - t), clamp(t * 3)), { ease: ease.inCubic });
+    audio.sfx('thunk'); await tween(0.22, (t) => this._lid(-7 * Math.sin(t * Math.PI), 1), { ease: ease.linear });
+    audio.sfx('slide', { dur: 0.6 }); await tween(0.7, (t) => this._vars(t, 0), { ease: ease.inOutCubic });
+    audio.sfx('pop'); await tween(0.5, (t) => this._vars(1, t), { ease: (t) => ease.outBack(t, 2.2) });
+    await wait(0.55);
+    await tween(0.9, (t) => this._view(56 * (1 - t), -30 * (1 - t)), { ease: ease.inOutCubic });
+    this.closed = true; this.el.classList.add('closed'); this.busy = false;
+  }
+  // 拆箱：镜头斜过来 → 蝴蝶结松开、丝带抽走 → 盖子掀起来飞走、撒纸屑 → 镜头回到正上方，看见里面的东西
+  async unseal() {
+    if (this.busy || !this.closed) return; this.busy = true;
+    await tween(0.8, (t) => this._view(56 * t, -30 * t), { ease: ease.inOutCubic });
+    audio.sfx('slide', { dur: 0.5 }); await tween(0.4, (t) => this._vars(1, 1 - t), { ease: ease.inCubic });
+    await tween(0.55, (t) => this._vars(1 - t, 0), { ease: ease.inOutCubic });
+    audio.sfx('paper'); this._confetti();
+    await tween(0.8, (t) => this._lid(520 * t, 1 - clamp((t - 0.35) / 0.65)), { ease: ease.inCubic });
+    this.lid.style.visibility = 'hidden'; audio.sfx('sparkle');
+    this.layer.classList.add('reveal');
+    await tween(0.9, (t) => this._view(56 * (1 - t), -30 * (1 - t)), { ease: ease.inOutCubic });
+    this.closed = false; this.el.classList.remove('closed'); this.busy = false;
+  }
+  _confetti() { const cols = ['#b3312a', '#e2c273', '#1f5a41', '#fff6e0', this.rig.style.getPropertyValue('--rib')];
+    for (let i = 0; i < 40; i++) { const c = el('i', 'pc-confetti', this.el), a = (i / 40) * TAU + Math.random() * 0.5, d = 190 + Math.random() * 220; c.style.cssText = `background:${cols[i % 5]};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 90}px;--rot:${(Math.random() - 0.5) * 900}deg;width:${6 + Math.random() * 7}px;height:${10 + Math.random() * 9}px;animation-delay:${0.25 + Math.random() * 0.15}s`; setTimeout(() => c.remove(), 2200); } }
+  async leave() { await tween(0.5, (t) => { this.el.style.opacity = 1 - t; this.el.style.transform = `translateY(${t * 50}px) scale(${1 - 0.08 * t})`; }, { ease: ease.inCubic }); this.el.remove(); }
 }
 
 // 选一张照片 → 裁成正方形、压小（照片是写在链接里的，太大链接会长得发不出去）
@@ -149,4 +259,15 @@ export function pickPhoto() {
       im.onerror = () => { URL.revokeObjectURL(url); resolve(null); }; im.src = url; };
     inp.click();
   });
+}
+
+// 贺卡拿出来以后，其余的小礼物排在旁边，点一下再看
+export function giftShelf(root, gifts, ctx) {
+  const shelf = el('div', 'gift-shelf', root); let no = 0;
+  gifts.forEach((g, i) => {
+    let t; if (g.k === 'o') { t = el('div', 'gift-thumb obj'); const im = el('img', '', t); im.src = objectSrc(g.id); im.alt = (OBJECTS[g.id] || [''])[0]; }
+    else t = giftThumb(g, g.k === 'p' ? 0.34 : 0.32, { ...ctx, no: g.k === 'c' ? ++no : 0 });
+    t.style.setProperty('--r', [-5, 4, -3, 6, -4, 5][i % 6] + 'deg'); t.style.animationDelay = i * 0.08 + 's'; t.classList.add('pop'); t.onclick = () => openGift(root, g, ctx); shelf.appendChild(t);
+  });
+  return shelf;
 }

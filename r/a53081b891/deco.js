@@ -10,8 +10,9 @@ export const GROUND = { ink: 678, foil: 663, cut: 647, type: 666, snow: 651, bru
 const DRAWN = { brush, toon, pixel, ascii };
 const cache = new Map();
 export const isDrawn = (k) => k in DRAWN;
-export function decoURL(k, pos) {
-  if (!DRAWN[k]) return `assets/deco/${k}-${pos}.webp`;
+// small：面板小样用的缩略图（400 宽），不去拉整张大图
+export function decoURL(k, pos, small) {
+  if (!DRAWN[k]) return small ? `assets/thumb/${k}-${pos}.webp` : `assets/deco/${k}-${pos}.webp`;
   const key = k + pos;
   if (!cache.has(key)) cache.set(key, DRAWN[k](pos));
   return cache.get(key);

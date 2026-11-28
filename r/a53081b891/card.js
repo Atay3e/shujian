@@ -83,7 +83,7 @@ export class Card {
     const th = this.theme, d = this.data;
     this.el.dataset.theme = th.id;
     this.frontPaper.style.backgroundColor = th.paper.base; this.rightPaper.style.backgroundColor = this.backPaper.style.backgroundColor = th.inside.base;
-    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.jpg)' : `url(${paperURL(th.paper)})`;
+    this.frontPaper.style.backgroundImage = d.pc ? 'url(assets/paper/neutral.webp)' : `url(${paperURL(th.paper)})`;
     this.frontPaper.style.backgroundBlendMode = d.pc ? 'multiply' : ''; if (d.pc) this.frontPaper.style.backgroundColor = d.pc;
     if (!this._foilOn) { this._foilOn = 1; window.addEventListener('foil-ready', () => { this._drawDecor(); this._dirty = true; }); }
     this.drawDoodle();
@@ -160,8 +160,7 @@ export class Card {
       gar: gr.pick(['none', 'ribbon', 'beads', 'none']), garC: gr.pick(['#c8352e', '#d9a441', '#fffaf0']), _s: gr.pick([0, 0, 1, 2]),
       ink: gr.pick(['#1f3327', '#1f3327', '#1d4038', '#3d4a20', '#2a2a2a', '#4a3024']),
     });
-    ge.lean = { l: 'l', c: 'c', r: 'r' }[this.data.sk] || (ge.skew < -0.025 ? 'l' : ge.skew > 0.025 ? 'r' : 'c');
-    ge.skew = { l: -0.062, c: 0, r: 0.062 }[ge.lean];
+    ge.lean = 'c'; ge.skew = 0;   // 树都站直（阿彦 11-28：歪向不用了）
     // 挂什么要跟这棵树的画法搭：积雪小圆盘撤掉了（看着像飘着的盘子）；
     // 活字树、雪花树什么都不加（会挡字，雪花树自带红果）；纸雕树不绕东西、只挂纸色的；烫金树只用金色
     if (algo === 'type' || algo === 'snow') { ge.gar = 'none'; ge.orn = 'none'; }
@@ -206,7 +205,7 @@ export class Card {
     this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew, star: { x: fx(sx0, sy0), y: fy(sy0) } }, relayout: raw.relayout && (() => raw.relayout()),
       draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, { ...env, ground: this.groundY == null ? null : B + (this.groundY - B) / ge.sy }); g.restore(); extras(g, t); } };
     // 这棵树的「长相说明」，只给做卡的人在面板上看
-    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.88 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', { l: '往左歪', c: '站得直', r: '往右歪' }[ge.lean], { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], `灯绕 ${ge.turns} 圈`].filter(Boolean);
+    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.88 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], `灯绕 ${ge.turns} 圈`].filter(Boolean);
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }

@@ -9,7 +9,7 @@ export function foilSheen(g, tx = 0, time = 0) {   // 一道斜着扫过去的�
   g.fillStyle = gr; g.fillRect(0, 0, 600, 840); g.restore();
 }
 export function foilGradient(g, tx = 0, ty = 0, x0 = 0, y0 = 0, x1 = 600, y1 = 840) {
-  if (!foilImg && typeof Image !== 'undefined') { foilImg = new Image(); foilImg.onload = () => window.dispatchEvent(new Event('foil-ready')); foilImg.src = 'assets/foil.jpg'; }
+  if (!foilImg && typeof Image !== 'undefined') { foilImg = new Image(); foilImg.onload = () => window.dispatchEvent(new Event('foil-ready')); foilImg.src = 'assets/foil.webp'; }
   if (foilImg && foilImg.complete && foilImg.naturalWidth) {
     const p = g.createPattern(foilImg, 'repeat');
     if (p.setTransform) p.setTransform(new DOMMatrix().translate(tx * 80 + x0, ty * 50 + y0).scale(0.4));
