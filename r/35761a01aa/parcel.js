@@ -4,13 +4,15 @@
 import { el, tween, wait, ease, clamp, rng, TAU } from './core.js';
 import { linerURL } from './envelope.js';
 import { audio } from './audio.js';
+import { CATALOG } from './stickers.js';
+const STK = new Map(CATALOG.map((c) => [c.id, c]));
 
 export const BOX = { S: 480, WALL: 16, IN: 448, D: 150 };
 // 每种东西最多放几件；每件占多少「体积」（盒子算 100）。纸做的又薄又平，按面积折一半；小物件有厚度，按面积算足再加高度
-export const LIMITS = { e: 1, p: 2, c: 3, o: 4, s: 6 };
+export const LIMITS = { e: 1, p: 2, c: 3, o: 4, s: 8 };
 export const KIND_NAME = { e: '贺卡', p: '拍立得', c: '券卡', o: '小物件', s: '贴纸' };
 // 小物件：Poly Haven 的 CC0 写实模型，本机 Blender 渲染（来源见 素材/来源.md）。[名字, 在盒子里的边长, 体积]
-export const OBJECTS = { camera: ['相机', 120, 12], ukulele: ['尤克里里', 132, 12], boombox: ['收录机', 132, 14], clock: ['闹钟', 100, 11], watch: ['怀表', 92, 8], lantern: ['提灯', 112, 11], elephant: ['木雕小象', 104, 11], duck: ['小黄鸭', 96, 10], gnome: ['花园小矮人', 108, 11], cake: ['草莓蛋糕', 108, 11], suitcase: ['旅行箱', 120, 14], wine: ['红酒', 116, 10] };
+export const OBJECTS = { camera: ['相机', 120, 12], vcam: ['摄影机', 112, 12], binoculars: ['望远镜', 116, 12], walkman: ['随身听', 116, 10], boombox: ['收录机', 132, 14], clock: ['闹钟', 104, 11], watch: ['怀表', 96, 8], compass: ['指南针', 100, 9], lantern: ['提灯', 112, 11], ukulele: ['尤克里里', 128, 12], projector: ['放映机', 124, 14], suitcase: ['旅行箱', 120, 14] };
 export const FILLERS = { kraft: ['牛皮色', ['#c9a877', '#b8935f', '#dcc095']], cream: ['奶白', ['#efe4cd', '#e2d3b6', '#faf3e3']], red: ['圣诞红', ['#b3312a', '#96241f', '#cf5046']], green: ['松绿', ['#2f6a4a', '#23523a', '#4a8a66']], mix: ['红绿白', ['#b3312a', '#2f6a4a', '#efe4cd']] };
 export const PATTERNS = { plain: '素色', stripe: '条纹', dots: '圆点', plaid: '格子', stars: '星星' };
 export const WRAP_COLORS = ['#b3312a', '#1f4a37', '#c3a67f', '#f3ead6', '#7a1f2b', '#2b2521', '#d8a23a'];
@@ -39,7 +41,8 @@ export function specOf(it) {
   if (it.k === 'p') return { w: 120, h: 142, vol: 6, layer: 1 };
   if (it.k === 'c') return { w: 168, h: 99, vol: 5, layer: 1 };
   if (it.k === 'o') { const o = OBJECTS[it.id] || OBJECTS.camera; return { w: o[1], h: o[1], vol: o[2], layer: 2 }; }
-  return { w: 62, h: 62, vol: 0, layer: 3 };
+  const c = STK.get(it.id), L = String(it.id).startsWith('j-') ? 92 : 62, k = c ? L / Math.max(c.w, c.h) : 0;   // 贴纸按它自己的长宽比；拼贴的纸片大一号
+  return { w: c ? Math.round(c.w * k) : L, h: c ? Math.round(c.h * k) : L, vol: 0, layer: 3 };
 }
 export const volOf = (items) => items.reduce((s, it) => s + specOf(it).vol, 0);
 export const countOf = (items, k) => items.filter((it) => it.k === k).length;

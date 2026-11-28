@@ -568,3 +568,8 @@ textarea.inp:focus { box-shadow: 0 0 0 3px rgba(28,58,44,.08); }
 
 .bx.cull .bx-wall, .bx.cull .bx-floor { visibility: hidden; }
 .tray.objs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.tray-sep { grid-column: 1 / -1; margin: 10px 2px 2px; padding-top: 12px; border-top: 1px solid var(--line); font: 600 12.5px "Noto Serif SC", "Songti SC", serif; letter-spacing: .3em; color: var(--gold); }
+.tray.mini { max-height: 244px; overflow-y: auto; scrollbar-width: thin; }
+.tray button img { filter: drop-shadow(0 2px 2.5px rgba(40,25,10,.3)); }
+.bx-it.k-s { filter: drop-shadow(0 2px 2px rgba(20,10,0,.5)); }

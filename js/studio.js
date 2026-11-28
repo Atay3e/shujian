@@ -227,7 +227,9 @@ export function startStudio(root, st) {
   };
   const tray = pane.stick.querySelector('.tray');
   function refreshCount() { const n = pane.stick.querySelector('#s-count'); if (n) n.textContent = `${stk.items.length} / ${MAX_STICKERS}`; }
-  for (const def of CATALOG) {
+  let sepDone = false;
+  for (const def of CATALOG.filter((c) => !c.id.startsWith('j-')).concat(CATALOG.filter((c) => c.id.startsWith('j-')))) {
+    if (def.id.startsWith('j-') && !sepDone) { sepDone = true; el('div', 'tray-sep', tray).textContent = '拼贴'; }
     const b = el('button', def.id.startsWith('w-') ? 'dark' : '', tray); b.type = 'button'; b.title = def.label;
     const img = el('img', '', b); img.loading = 'lazy'; img.decoding = 'async'; img.src = def.src; img.alt = def.label; img.draggable = false;
     b.addEventListener('pointerdown', (e) => {
@@ -435,7 +437,9 @@ export function startStudio(root, st) {
   // 包装：盖上盖子、缠丝带（3D 动画），再给盒面挑颜色、贴装饰
   st.box = st.box && st.box.c ? { ...BOX_DEFAULTS, ...st.box, k: Array.isArray(st.box.k) ? st.box.k : [] } : { ...BOX_DEFAULTS, k: [] };
   st.items = Array.isArray(st.items) && st.items.some((i) => i.k === 'e') ? st.items : [{ k: 'e', x: 224, y: 226, r: -4 }];
-  const IN_STK = ['holly', 'cane', 'ginger', 'bell', 'star', 'mitten', 'snowman', 'wreath', 'gift', 'cone'];
+  // 盒子里放的贴纸：拼贴风的纸片（不要圣诞的）；盒面上贴的：拼贴的在前，圣诞的几枚在后
+  const COLLAGE = CATALOG.filter((c) => c.id.startsWith('j-')).map((c) => c.id), XMAS = ['holly', 'cane', 'ginger', 'bell', 'star', 'mitten', 'snowman', 'wreath', 'gift', 'cone'];
+  const IN_STK = COLLAGE, LID_STK = COLLAGE.concat(XMAS);
   pane.pack.innerHTML = `
     <div class="meter"><div class="mt-top"><span>盒子装了</span><b id="p-pct"></b></div><div class="mt-bar"><i id="p-bar"></i></div><div class="mt-list" id="p-list"></div></div>
     <div class="field"><label>垫在盒底</label><div id="p-fill"></div></div>
@@ -504,7 +508,7 @@ export function startStudio(root, st) {
   for (const [sel, key] of [['#w-tag', 't'], ['#w-stamp', 's']]) { const sw = pane.wrap.querySelector(sel); const paint = () => { sw.classList.toggle('on', !!st.box[key]); sw.setAttribute('aria-checked', !!st.box[key]); }; sw.onclick = () => { st.box[key] = st.box[key] ? 0 : 1; paint(); syncBox(); save(); audio.sfx('tick'); }; paint(); }
   { const tray = pane.wrap.querySelector('#w-stk'), cnt = pane.wrap.querySelector('#w-kc'), have = new Set(CATALOG.filter((c) => !c.code).map((c) => c.id)), SPOTS = [[398, 398, 9], [92, 316, -11], [404, 214, 14], [96, 420, -6], [300, 92, 6], [404, 318, -4]];
     const paint = () => { cnt.textContent = `${st.box.k.length} / 6`; }; pc.o.onChange = () => { paint(); save(); };
-    for (const id of IN_STK.filter((x) => have.has(x))) { const b = el('button', '', tray); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.onclick = () => { if (st.box.k.length >= 6) { say('盒面最多贴 6 枚'); return; } const sp = SPOTS[st.box.k.length % 6]; st.box.k.push([id, sp[0], sp[1], sp[2]]); syncBox(); paint(); save(); audio.unlock(); audio.sfx('stick'); }; }
+    for (const id of LID_STK.filter((x) => have.has(x))) { const b = el('button', '', tray); b.type = 'button'; b.setAttribute('aria-label', id); const im = el('img', '', b); im.loading = 'lazy'; im.decoding = 'async'; im.src = `assets/stickers/${id}.webp`; im.alt = ''; b.onclick = () => { if (st.box.k.length >= 6) { say('盒面最多贴 6 枚'); return; } const sp = SPOTS[st.box.k.length % 6]; st.box.k.push([id, sp[0], sp[1], sp[2]]); syncBox(); paint(); save(); audio.unlock(); audio.sfx('stick'); }; }
     paint(); }
   pane.wrap.querySelector('#w-reopen').onclick = () => go('pack');
   paintMeter();
