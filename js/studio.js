@@ -295,7 +295,7 @@ export function startStudio(root, st) {
   function setDate(v) { st.date = v; env.setDate(parseDate(v)); paintDates(); save(); audio.sfx('tick'); }
   paintDates();
   const MUSIC = [...Object.entries(TUNES).map(([id, t]) => [id, t.label]), ['none', '不要']];
-  const musicChips = MUSIC.map(([id, label]) => { const c = el('button', 'chip', musicEl); c.type = 'button'; c.textContent = label; c.onclick = () => { st.music = id; paintMusic(); save(); audio.unlock(); audio.music.play(id, 0.45); }; return [id, c]; });
+  const musicChips = MUSIC.map(([id, label]) => { const c = el('button', 'chip', musicEl); c.type = 'button'; c.textContent = label; c.onclick = () => { st.music = id; paintMusic(); save(); audio.unlock(); audio.music.play(id, 0.75); }; return [id, c]; });
   function paintMusic() { musicChips.forEach(([id, c]) => c.classList.toggle('on', id === st.music)); }
   paintMusic();
 
@@ -390,11 +390,12 @@ export function startStudio(root, st) {
     chipRow(f.querySelector('#f-duo'), [['', 'TA 的名字'], ['1', '两个名字一起']], 'duo', () => regrow());
     let ft = null; fFrom.addEventListener('input', () => { if (st.duo) { clearTimeout(ft); ft = setTimeout(() => regrow(), 420); } }); }
   // 贴画这一步：选中一枚贴纸，就能在里面藏一句悄悄话
-  { const f = el('div', 'field'); f.innerHTML = '<label>悄悄话</label><input class="inp" id="s-note" maxlength="40" autocomplete="off" spellcheck="false" disabled>'; fieldOf('#s-pen').before(f);
+  // 选中了贴纸这一栏才出现；写的时候纸条就在贴纸上方跟着显示，和收信人点开时看到的一样
+  { const f = el('div', 'field note-field off'); f.innerHTML = '<label>悄悄话</label><input class="inp" id="s-note" maxlength="40" autocomplete="off" spellcheck="false">'; fieldOf('#s-pen').before(f);
     const ni = f.querySelector('#s-note');
-    stk.opt.onSelect = (it) => { ni.disabled = !it; ni.value = it ? it.d.t || '' : ''; };
-    ni.addEventListener('input', () => { const it = stk.sel; if (!it) return; it.d.t = ni.value; stk._apply(it); st.stickers = stk.serialize(); save(); }); }
-  const startMusic = () => { window.removeEventListener('pointerdown', startMusic, true); audio.unlock(); audio.music.play(st.music || 'winter', 0.45); };
+    stk.opt.onSelect = (it) => { f.classList.toggle('off', !it); ni.value = it ? it.d.t || '' : ''; if (it && it.d.t) stk.showNote(it, 0); else stk.hideNote(); };
+    ni.addEventListener('input', () => { const it = stk.sel; if (!it) return; it.d.t = ni.value; stk._apply(it); stk.showNote(it, 0); st.stickers = stk.serialize(); save(); }); }
+  const startMusic = () => { window.removeEventListener('pointerdown', startMusic, true); audio.unlock(); audio.music.play(st.music || 'winter', 0.75); };
   window.addEventListener('pointerdown', startMusic, true);
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();

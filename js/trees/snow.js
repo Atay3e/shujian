@@ -80,12 +80,22 @@ export function snowTree(seed, o = {}) {
     const time = env.time || 0;
     g.clearRect(0, 0, 600, 840);
     g.strokeStyle = WHITE; g.fillStyle = WHITE;
-    // 树干和地上的雪
-    const pt = clamp(t / 0.08);
+    // 树干和树脚下的雪堆：实心的，和雪花一个颜色；树干上刻三道木纹
+    const pt = clamp(t / 0.1);
     if (pt > 0) {
-      g.globalAlpha = 0.95; g.lineWidth = 1.7; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(cx - 5, baseY + 8); g.lineTo(cx - 5, baseY + 8 + 30 * pt); g.moveTo(cx + 5, baseY + 8); g.lineTo(cx + 5, baseY + 8 + 30 * pt); g.stroke();
-      g.beginPath(); g.moveTo(cx - 92 * pt, baseY + 40); g.quadraticCurveTo(cx, baseY + 33, cx + 92 * pt, baseY + 40); g.stroke();
+      const e = ease.outCubic ? ease.outCubic(pt) : pt, ty = baseY + 2, th = 46 * e;
+      g.globalAlpha = 1;
+      g.beginPath(); g.moveTo(cx - 9, ty); g.lineTo(cx + 9, ty); g.quadraticCurveTo(cx + 10, ty + th * 0.6, cx + 15, ty + th); g.lineTo(cx - 15, ty + th); g.quadraticCurveTo(cx - 10, ty + th * 0.6, cx - 9, ty); g.closePath(); g.fill();
+      g.save(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = 1.5; g.lineCap = 'round'; g.globalAlpha = 0.75;
+      for (const [x0, y0, len] of [[-3.5, 8, 15], [2.5, 4, 11], [5.5, 20, 13]]) { if (y0 + len > th) continue; g.beginPath(); g.moveTo(cx + x0, ty + y0); g.quadraticCurveTo(cx + x0 + 1.2, ty + y0 + len / 2, cx + x0 - 0.4, ty + y0 + len); g.stroke(); }
+      g.restore();
+      // 雪堆：三个圆弧叠成一小堆，盖住树干的脚
+      const my = baseY + 46, w = 118 * e;
+      g.globalAlpha = e; g.beginPath(); g.moveTo(cx - w, my + 9);
+      g.bezierCurveTo(cx - w * 0.78, my - 9, cx - w * 0.36, my - 13, cx - w * 0.16, my - 5);
+      g.bezierCurveTo(cx - w * 0.04, my - 14, cx + w * 0.3, my - 17, cx + w * 0.46, my - 6);
+      g.bezierCurveTo(cx + w * 0.66, my - 11, cx + w * 0.9, my - 3, cx + w, my + 9);
+      g.closePath(); g.fill();
     }
     for (const d of dots) {
       const p = clamp((t - d.t0) / 0.08); if (p <= 0) continue;

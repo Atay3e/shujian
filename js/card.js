@@ -124,11 +124,9 @@ export class Card {
     this.mBody.textContent = body;
     this.mFrom.textContent = d.from ? '— ' + d.from : '';
     this._fitMsg(base * f.size);
-    const seedHex = seedOf(d).toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
     this.colo.innerHTML = '';
     const from = (d.from || '').trim();
     const l1 = el('div', 'c1', this.colo); l1.textContent = !name ? '' : d.duo && from ? `这棵树由 ${name} 和 ${from} 的名字一起长成` : `这棵树只为 ${name} 生长`;
-    const l2 = el('div', 'c2', this.colo); l2.textContent = `${this.traits || th.name} · No. ${seedHex}`;
     if ((d.by || []).length) { const l3 = el('div', 'c3', this.colo); l3.textContent = `和你一起装点这棵树的人：${d.by.join('、')}`; }
     this._fontJob();
   }
@@ -156,10 +154,14 @@ export class Card {
       sx: gr.range(0.7, 1.22), sy: gr.range(0.8, 1.08), turns: 4 + gr.int(0, 4), skew: gr.range(-0.075, 0.075),
       orn: gr.pick(['ball', 'ball', 'star', 'heart', 'stripe', 'none']), ornN: gr.int(5, 13),
       pal: gr.pick([['#c8352e', '#d9a441'], ['#d9a441', '#f3e2b0'], ['#c8352e', '#fffaf0'], ['#9c2630', '#2e6046'], ['#e8b7a8', '#d9a441']]),
-      gar: gr.pick(['none', 'ribbon', 'beads', 'none']), garC: gr.pick(['#c8352e', '#d9a441', '#fffaf0']), snow: gr.pick([0, 0, 1, 2]),
+      gar: gr.pick(['none', 'ribbon', 'beads', 'none']), garC: gr.pick(['#c8352e', '#d9a441', '#fffaf0']), _s: gr.pick([0, 0, 1, 2]),
       ink: gr.pick(['#1f3327', '#1f3327', '#1d4038', '#3d4a20', '#2a2a2a', '#4a3024']),
     });
-    if (algo === 'type') { ge.gar = 'none'; ge.snow = 0; }   // 字排的树上不绕丝带、不积雪，免得挡字
+    // 挂什么要跟这棵树的画法搭：积雪小圆盘撤掉了（看着像飘着的盘子）；
+    // 活字树、雪花树什么都不加（会挡字，雪花树自带红果）；纸雕树不绕东西、只挂纸色的；烫金树只用金色
+    if (algo === 'type' || algo === 'snow') { ge.gar = 'none'; ge.orn = 'none'; }
+    if (algo === 'cut') { ge.gar = 'none'; if (ge.orn === 'stripe') ge.orn = 'ball'; ge.pal = gr.pick([['#b8322c', '#e9c877'], ['#e9c877', '#fff6e2'], ['#b8322c', '#fff6e2']]); }
+    if (algo === 'foil') { if (ge.gar === 'ribbon') ge.gar = 'beads'; ge.garC = '#e6c67a'; if (ge.orn === 'stripe' || ge.orn === 'heart') ge.orn = 'star'; ge.pal = ['#e6c67a', '#fff1c9']; }
     const raw = TREES[algo].make(this.seed, nm, dark, ge.ink);
     const sh = raw.shape, B = sh.base, fy = (y) => B + (y - B) * ge.sy, fx = (x, y) => 300 + (x - 300) * ge.sx + ge.skew * (fy(y) - B);
     const hang = raw.hang.map((p) => ({ x: fx(p.x, p.y), y: fy(p.y) }));
@@ -168,7 +170,6 @@ export class Card {
     const orns = []; { const pool = hang.slice(), rr = rng(this.seed ^ 0x7a11); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
       for (const p of pool) { if (orns.length >= ge.ornN) break; if (p.y < top + 40 || p.y > B - 14) continue; if (orns.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 44)) orns.push({ ...p, r: rr.range(6.5, 10), c: ge.pal[orns.length % 2] }); } }
     const gar = []; for (let i = 0; i <= 700; i++) { const s2 = i / 700, y = top + 30 + s2 * (B - top - 40), half = 8 + wide * Math.pow(s2, sh.pow) * 0.94, a = s2 * (ge.turns - 0.5) * Math.PI * 2 + Math.PI; gar.push([300 + Math.sin(a) * half + ge.skew * (y - B), y + (1 - Math.abs(Math.sin(a))) * 9, Math.cos(a)]); }
-    const caps = ge.snow ? hang.filter((p, i) => i % (ge.snow === 2 ? 2 : 4) === 0 && p.y > top + 30) : [];
     const extras = (g, t) => {
       const pg = clamp((t - 0.68) / 0.24);
       if (ge.gar !== 'none' && pg > 0) {      // 丝带或珠串，只画绕到正面的那一段
@@ -177,26 +178,26 @@ export class Card {
         else { g.fillStyle = ge.garC; let acc = 0; for (let i = 1; i < n; i++) { const [x, y, z] = gar[i]; acc += Math.hypot(x - gar[i - 1][0], y - gar[i - 1][1]); if (acc > 8 && z > 0.05) { acc = 0; g.globalAlpha = 0.95; g.beginPath(); g.arc(x, y, 2.4, 0, 6.3); g.fill(); g.globalAlpha = 0.5; g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 0.7, y - 0.7, 0.8, 0, 6.3); g.fill(); g.fillStyle = ge.garC; } } }
         g.globalAlpha = 1;
       }
-      const ps = clamp((t - 0.74) / 0.16);
-      if (ps > 0) for (const p of caps) { g.globalAlpha = ps * 0.35; g.fillStyle = 'rgba(90,100,110,1)'; g.beginPath(); g.ellipse(p.x, p.y - 1, 11 * ps, 4.2, 0, 0, 6.3); g.fill(); g.globalAlpha = ps; g.fillStyle = '#fffdf8'; g.beginPath(); g.ellipse(p.x, p.y - 2.6, 10 * ps, 4, 0, 0, 6.3); g.fill(); }
       g.globalAlpha = 1;
       if (ge.orn !== 'none') orns.forEach((o, i) => {
         const p = clamp((t - 0.8 - i * 0.012) / 0.07); if (p <= 0) return;
         const R = o.r * ease.outBack(p), x = o.x, y = o.y + 6 + R;
         g.strokeStyle = dark ? 'rgba(255,250,240,.7)' : 'rgba(40,30,20,.6)'; g.lineWidth = 0.7; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(x, y - R); g.stroke();
+        const paperOrn = algo === 'cut';
+        if (paperOrn) { g.shadowColor = 'rgba(40,15,10,.45)'; g.shadowBlur = 5; g.shadowOffsetY = 2.5; }
         g.fillStyle = o.c; g.beginPath();
         if (ge.orn === 'star') { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? R * 0.45 : R * 1.15; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
         else if (ge.orn === 'heart') { g.moveTo(x, y + R); g.bezierCurveTo(x - R * 1.7, y - R * 0.2, x - R * 0.7, y - R * 1.3, x, y - R * 0.45); g.bezierCurveTo(x + R * 0.7, y - R * 1.3, x + R * 1.7, y - R * 0.2, x, y + R); }
         else g.arc(x, y, R, 0, 6.3);
         g.fill();
         if (ge.orn === 'stripe') { g.save(); g.clip(); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = R * 0.34; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x - R + k * R * 0.7, y + R); g.lineTo(x + k * R * 0.7 + R * 0.4, y - R); g.stroke(); } g.restore(); }
-        g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x - R * 0.32, y - R * 0.34, R * 0.26, 0, 6.3); g.fill();
+        g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+        if (!paperOrn) { g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x - R * 0.32, y - R * 0.34, R * 0.26, 0, 6.3); g.fill(); }
       });
     };
-    this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew }, relayout: raw.relayout && (() => raw.relayout()),
+    const sx0 = sh.star ? sh.star.x : 300, sy0 = sh.star ? sh.star.y : sh.top - ({ foil: 8, cut: 6, type: 22, snow: 14 }[algo] || 12);   // 树顶那颗星的位置，跟着树一起歪、一起高矮
+    this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew, star: { x: fx(sx0, sy0), y: fy(sy0) } }, relayout: raw.relayout && (() => raw.relayout()),
       draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, env); g.restore(); extras(g, t); } };
-    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.9 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', ge.skew > 0.035 ? '往右歪一点' : ge.skew < -0.035 ? '往左歪一点' : '', { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], ge.snow ? '枝头有雪' : '', `灯绕 ${ge.turns} 圈`].filter(Boolean).join(' · ');
-    if (this.colo && this.colo.children[1]) this.colo.children[1].textContent = `${this.traits} · No. ${this.seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6)}`;
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
   }
@@ -313,7 +314,7 @@ export class Card {
       if (acc > 26 && z > -0.15) { acc = 0; pts.push({ x, y: yy, z, c: pts.length % 3, ph: (pts.length * 2.399) % 6.28, r: 3.2 + (z + 0.15) * 1.6 }); }
     }
     pts.sort((a, b) => b.y - a.y);
-    this.lights = pts; this.starY = sh.top - 12;
+    this.lights = pts; this.starX = sh.star ? sh.star.x : 300; this.starY = sh.star ? sh.star.y : sh.top - 12;
     if (!this.flakes) this.flakes = Array.from({ length: 54 }, (_, i) => ({ x: (i * 97.3) % 600, y: (i * 61.7) % 840, r: 1.2 + (i % 5) * 0.55, vy: 16 + (i % 7) * 5, ph: i * 1.7 }));
   }
   _sprite(c) {
@@ -349,9 +350,9 @@ export class Card {
       if (top > 0) {
         const pulse = 0.85 + 0.15 * Math.sin(t * 1.6), R = 56 * (0.7 + 0.3 * top) * pulse;
         g.globalCompositeOperation = th.glow || 'source-over'; g.globalAlpha = top * (th.glow === 'lighter' ? 0.6 : 0.4);
-        g.drawImage(this._sprite(bulbs[0]), 300 - R, this.starY - R, R * 2, R * 2);
+        g.drawImage(this._sprite(bulbs[0]), this.starX - R, this.starY - R, R * 2, R * 2);
         g.globalAlpha = top * 0.75; g.fillStyle = th.glow === 'lighter' ? '#fff6d8' : 'rgba(255,214,130,.9)';
-        g.save(); g.translate(300, this.starY); g.rotate(Math.sin(t * 0.4) * 0.12);
+        g.save(); g.translate(this.starX, this.starY); g.rotate(Math.sin(t * 0.4) * 0.12);
         for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); const L = (k % 2 ? 46 : 70) * pulse; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(L, 0); g.lineTo(0, 1.6); g.closePath(); g.fill(); }
         g.restore(); g.globalCompositeOperation = 'source-over';
       }

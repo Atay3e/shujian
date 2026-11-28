@@ -1,9 +1,14 @@
-// 声音全部是代码合成的：纸、火漆、写字、树长出来的叮咚声，和一只八音盒。
-// 八音盒的四首曲子都是公有领域的老歌（最晚的一首 1857 年），音符是自己按谱写的。
+// 音效是代码合成的：纸、火漆、贴纸、树长出来的叮咚声。背景音乐是两首 CC0 的曲子。
+// 音乐和音效各有一条音量，听的人自己调；调过的音量记在这台设备上。
 import { clock } from './core.js';
 
-let ctx = null, master = null, wet = null, noiseBuf = null;
+let ctx = null, out = null, master = null, bus = null, tap = null, wet = null, noiseBuf = null;
 let muted = false;
+const VKEY = 'shujian-vol', SFX_MAX = 0.63;
+const vol = { music: 0.6, sfx: 0.6 };
+const unit = (v, d) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
+try { const s = JSON.parse(localStorage.getItem(VKEY) || 'null'); if (s) { vol.music = unit(s.m, 0.6); vol.sfx = unit(s.s, 0.6); muted = !!s.x; } } catch (e) { /* 读不到就用默认 */ }
+const saveVol = () => { try { localStorage.setItem(VKEY, JSON.stringify({ m: vol.music, s: vol.sfx, x: muted ? 1 : 0 })); } catch (e) { /* 存不了不要紧 */ } };
 const midi = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const N = { C4: 60, D4: 62, E4: 64, F4: 65, 'F#4': 66, G4: 67, A4: 69, Bb4: 70, B4: 71, C5: 72, D5: 74, E5: 76, F5: 77, G5: 79 };
 
@@ -19,7 +24,11 @@ function init() {
   if (ctx) return true;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.38; master.connect(ctx.destination);
+  // 总出口（静音关这里）← 音效一路、音乐一路
+  out = ctx.createGain(); out.gain.value = muted ? 0 : 1; out.connect(ctx.destination);
+  tap = ctx.createAnalyser(); tap.fftSize = 2048; out.connect(tap);
+  master = ctx.createGain(); master.gain.value = SFX_MAX * vol.sfx; master.connect(out);
+  bus = ctx.createGain(); bus.connect(out);
   // 一点房间里的混响
   const len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const n = Math.random() * 2 - 1; lp += (n - lp) * 0.35; d[i] = lp * Math.pow(1 - i / len, 3.2); } }
@@ -64,13 +73,39 @@ const SFX = {
   sparkle: (t) => { [91, 96, 100, 103].forEach((m, i) => bell(t + i * 0.07, midi(m), 0.09, 1.9)); },
 };
 
-let musicState = null, primed = null;
+let musicState = null, primed = null, want = null;
+// 一首曲子：能接进 WebAudio 就用增益节点管音量（手机上 <audio> 的 volume 改不动），接不进就退回改 volume
+function mkTrack(key) {
+  const a = new Audio(TUNES[key].file); a.loop = true; a.preload = 'auto';
+  const tr = { id: key, el: a, g: null, scale: 1, t: 0 };
+  if (init()) { try { const src = ctx.createMediaElementSource(a); tr.g = ctx.createGain(); tr.g.gain.value = 0; src.connect(tr.g); tr.g.connect(bus); } catch (e) { tr.g = null; } }
+  if (!tr.g) { a.volume = 0; a.muted = muted; }
+  return tr;
+}
+function level(tr, v, dur = 0.05) {
+  if (tr.g) { const t = ctx.currentTime; tr.g.gain.cancelScheduledValues(t); tr.g.gain.setValueAtTime(tr.g.gain.value, t); tr.g.gain.linearRampToValueAtTime(v, t + Math.max(dur, 0.02)); return; }
+  clearInterval(tr.t); const a = tr.el, from = a.volume, n = Math.max(1, Math.round(dur / 0.04)); let i = 0;
+  tr.t = setInterval(() => { i++; a.volume = Math.min(1, Math.max(0, from + ((v - from) * i) / n)); if (i >= n) clearInterval(tr.t); }, 40);
+}
 export const audio = {
   log: [], logging: false,
   get ready() { return !!ctx; },
   get muted() { return muted; },
+  get volume() { return { music: vol.music, sfx: vol.sfx }; },
   unlock() { if (!init()) return false; if (ctx.state === 'suspended') ctx.resume(); return true; },
-  setMuted(m) { muted = m; if (musicState) musicState.el.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.38, ctx.currentTime, 0.05); },
+  setMuted(m) {
+    muted = !!m; saveVol();
+    if (out) out.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05);
+    for (const tr of [musicState, primed]) if (tr && !tr.g) tr.el.muted = muted;
+  },
+  // kind: 'music' | 'sfx'，v: 0–1
+  setVolume(kind, v) {
+    if (!(kind in vol)) return; vol[kind] = Math.min(1, Math.max(0, +v || 0)); saveVol();
+    if (kind === 'sfx' && master) master.gain.setTargetAtTime(SFX_MAX * vol.sfx, ctx.currentTime, 0.03);
+    if (kind === 'music' && musicState) level(musicState, musicState.scale * vol.music, 0.05);
+  },
+  // 现在出口上实际有多大声（自测用）
+  meter() { if (!tap) return 0; const d = new Float32Array(tap.fftSize); tap.getFloatTimeDomainData(d); let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i]; return Math.sqrt(s / d.length); },
   sfx(name, o) {
     if (this.logging) this.log.push({ t: clock.now, name, o });
     if (!ctx || ctx.state !== 'running' || !SFX[name]) return;
@@ -83,7 +118,7 @@ export const audio = {
     for (let i = 0; i < n; i++) { const at = dur * 0.86 * Math.pow(i / (n - 1), 0.85); setTimeoutClock(() => this.sfx('chime', { m: scale[i], gain: 0.035 + 0.025 * (i / n), decay: 1.1 }), at); }
     setTimeoutClock(() => this.sfx('sparkle'), dur * 0.9);
   },
-  // 灯从下往上点亮：一串越来越亮的小铃
+  // 灯点亮：一声小铃
   lightUp() {
     setTimeoutClock(() => this.sfx('sparkle'), 0.9);
   },
@@ -91,27 +126,37 @@ export const audio = {
     // 有些浏览器只许在手指按下的那一刻开始放声音：先在手势里把音乐「预热」一下，之后再放就不会被拦
     prime(id) {
       if (id === 'none' || musicState || primed) return;
-      const tune = TUNES[id] || TUNES.winter, a = new Audio(tune.file); a.loop = true; a.volume = 0; a.muted = muted;
-      primed = { id: TUNES[id] ? id : 'winter', el: a };
-      a.play().then(() => { if (primed && primed.el === a) a.pause(); }).catch(() => {});
+      const tr = (primed = mkTrack(TUNES[id] ? id : 'winter'));
+      tr.el.play().then(() => { if (primed === tr) tr.el.pause(); }).catch(() => {});
     },
-    play(id, vol = 0.6) {
+    // scale：这个场合的基准响度（做卡时轻一点，收信时正常），再乘上听的人自己调的音量
+    play(id, scale = 1) {
       if (id === 'none') { this.stop(); return; }
       const key = TUNES[id] ? id : 'winter';
-      if (musicState && musicState.id === key) return;
-      this.stop();
-      let a; if (primed && primed.id === key) a = primed.el; else { a = new Audio(TUNES[key].file); a.loop = true; }
-      primed = null; a.volume = 0; a.muted = muted; try { a.currentTime = 0; } catch (e) { /* 还没加载好 */ }
-      const st = (musicState = { id: key, el: a });
-      a.play().then(() => { let v = 0; const t = setInterval(() => { if (musicState !== st) { clearInterval(t); return; } v = Math.min(vol, v + 0.03); a.volume = v; if (v >= vol) clearInterval(t); }, 60); }).catch(() => { if (musicState === st) musicState = null; });
+      want = { id: key, scale };
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+      if (musicState && musicState.id === key) { musicState.scale = scale; level(musicState, scale * vol.music, 0.4); return; }
+      this.stop(true);
+      const tr = primed && primed.id === key ? primed : mkTrack(key); primed = null; tr.scale = scale;
+      try { tr.el.currentTime = 0; } catch (e) { /* 还没加载好 */ }
+      musicState = tr; level(tr, 0, 0);
+      // 被浏览器拦下来的话 want 还留着，下一次点击或抬手时再放
+      tr.el.play().then(() => { if (musicState === tr) level(tr, tr.scale * vol.music, 1.2); }).catch(() => { if (musicState === tr) musicState = null; });
     },
-    stop() {
-      const st = musicState; musicState = null; if (!st) return;
-      const a = st.el; const t = setInterval(() => { a.volume = Math.max(0, a.volume - 0.06); if (a.volume <= 0.01) { clearInterval(t); a.pause(); } }, 40);
+    stop(keepWant) {
+      if (!keepWant) want = null;
+      const tr = musicState; musicState = null; if (!tr) return;
+      level(tr, 0, 0.5); setTimeout(() => tr.el.pause(), 580);
     },
     get playing() { return musicState ? musicState.id : null; },
   },
 };
+// 触屏上「按下」不算数，要到抬手才允许出声：每次手势都看一眼，该响没响的补上
+function onGesture() {
+  if (ctx && ctx.state === 'suspended') ctx.resume();
+  if (want && !musicState) audio.music.play(want.id, want.scale);
+}
+if (typeof window !== 'undefined') for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, onGesture, true);
 // 跟着动画时钟走的定时（录屏时也对得上）
 function setTimeoutClock(fn, sec) {
   const at = clock.now + sec;

@@ -115,7 +115,18 @@ export class Stickers {
     it.body.style.transform = `rotate(${d.r}deg) scale(${d.s * (it.pop || 1)})`;
     it.body.style.setProperty('--inv', 1 / d.s);
     it.el.classList.toggle('noted', !!d.t);
+    if (this._note && this._note.it === it) this._placeNote();
   }
+  // 悄悄话：一张小纸条从贴纸上方冒出来。hold 是停多久（毫秒），0 就一直留着
+  showNote(it, hold = 6500) {
+    this.hideNote();
+    const layer = it && it.el.parentNode; if (!layer || !it.d.t) return;
+    const n = el('div', 'note', layer); n.textContent = it.d.t;
+    this._note = { n, it }; this._placeNote();
+    if (hold) n._t = setTimeout(() => { if (this._note && this._note.n === n) this.hideNote(); }, hold);
+  }
+  _placeNote() { const { n, it } = this._note; n.style.left = clamp(it.d.x, 150, 450) + 'px'; n.style.top = Math.max(70, it.d.y - (it.bh * it.d.s) / 2 - 16) + 'px'; }
+  hideNote() { if (!this._note) return; clearTimeout(this._note.n._t); this._note.n.remove(); this._note = null; }
   _frame(dt) {
     const tx = this.card.tx || 0;
     for (const it of this.items) {

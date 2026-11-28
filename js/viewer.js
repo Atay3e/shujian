@@ -8,10 +8,27 @@ const ICON = {
   on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/></svg>',
   off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
 };
+// 喇叭：点开是音量面板，音乐、音效各一条，外加静音
 export function soundButton(parent) {
-  const b = el('button', 'fab round', parent); b.type = 'button'; b.setAttribute('aria-label', '声音');
-  const paint = () => { b.innerHTML = audio.muted ? ICON.off : ICON.on; };
-  b.onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); paint(); };
+  const wrap = el('div', 'snd', parent);
+  const b = el('button', 'fab round', wrap); b.type = 'button'; b.setAttribute('aria-label', '声音');
+  const pop = el('div', 'snd-pop', wrap);
+  pop.innerHTML = [['music', '音乐'], ['sfx', '音效']].map(([k, n]) => `<label class="snd-row"><span>${n}</span><input type="range" min="0" max="100" step="1" data-k="${k}" aria-label="${n}"><output></output></label>`).join('') + '<button type="button" class="snd-mute">静音</button>';
+  const mute = pop.querySelector('.snd-mute'), rows = [...pop.querySelectorAll('input')];
+  const paint = () => {
+    const v = audio.volume;
+    rows.forEach((r) => { const n = Math.round(v[r.dataset.k] * 100); r.value = n; r.style.setProperty('--p', n + '%'); r.nextElementSibling.textContent = n; });
+    mute.classList.toggle('on', audio.muted);
+    b.innerHTML = audio.muted || (v.music === 0 && v.sfx === 0) ? ICON.off : ICON.on;
+  };
+  rows.forEach((r) => {
+    r.addEventListener('input', () => { audio.unlock(); if (audio.muted) audio.setMuted(false); audio.setVolume(r.dataset.k, r.value / 100); paint(); });
+    if (r.dataset.k === 'sfx') r.addEventListener('change', () => audio.sfx('chime', { m: 84, gain: 0.14 }));   // 松手时响一声，听得出现在多大
+  });
+  mute.onclick = () => { audio.unlock(); audio.setMuted(!audio.muted); paint(); };
+  b.onclick = () => { audio.unlock(); wrap.classList.toggle('open'); paint(); };
+  const away = (e) => { if (!wrap.isConnected) { window.removeEventListener('pointerdown', away, true); return; } if (!wrap.contains(e.target)) wrap.classList.remove('open'); };
+  window.addEventListener('pointerdown', away, true);
   paint(); return b;
 }
 
@@ -96,9 +113,8 @@ export function startViewer(root, st, opt = {}) {
     if (!opened || stage.inEnv || stage._busy || stage.swallowClick) return;
     const it0 = stk.at(e.clientX, e.clientY), hit = it0 && it0.el;
     if (hit && it0.el.parentNode.offsetParent !== null) { const it = it0; if (it) { if (it.hung) it.spring.v += (Math.random() < 0.5 ? -1 : 1) * 5; else tween(0.35, (v) => { it.pop = 1 + 0.18 * Math.sin(v * Math.PI); stk._apply(it); }, { ease: ease.linear }); audio.sfx('chime', { m: 84 + ((Math.random() * 5) | 0) * 2, gain: 0.12 });
-      const old = hit.parentNode.querySelector('.note'); if (old) old.remove();
-      if (it.d.t) { const n = el('div', 'note', hit.parentNode); n.textContent = it.d.t; n.style.left = clamp(it.d.x, 150, 450) + 'px'; n.style.top = Math.max(70, it.d.y - (it.bh * it.d.s) / 2 - 14) + 'px'; setTimeout(() => n.remove(), 5200); } } return; }
-    if (card.open < 0.05) { const [px, py] = stk.toCard(card.layers.cover, e.clientX, e.clientY); if (Math.hypot(px - 300, py - card.starY) < 48) { card.burst(300, card.starY, 60); audio.sfx('sparkle'); return; } }
+      stk.showNote(it); } return; }
+    if (card.open < 0.05) { const [px, py] = stk.toCard(card.layers.cover, e.clientX, e.clientY); if (Math.hypot(px - card.starX, py - card.starY) < 48) { card.burst(card.starX, card.starY, 60); audio.sfx('sparkle'); return; } }
     stage._busy = true; if (peeking) { peeking.cancel(); peeking = null; }
     if (card.open < 0.5) { await stage.openCard(); } else { await stage.closeCard(); setTimeoutPeek(); }
     stage._busy = false;
