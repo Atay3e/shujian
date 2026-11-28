@@ -33,6 +33,7 @@ export function startViewer(root, st, opt = {}) {
   const status = el('div', 'status fade off', root);
   const end = el('div', 'float bc fade off', root);
   const again = el('button', 'fab', end); again.textContent = '再看一次';
+  if (opt.onRelay) { const relay = el('button', 'fab', end); relay.textContent = '我也挂一颗'; relay.onclick = () => { audio.music.stop(); opt.onRelay(st); }; }
   const make = el('button', 'fab', end); make.textContent = '我也做一张';
   again.onclick = () => { audio.music.stop(); startViewer(root, st, opt); };
   make.onclick = () => { audio.music.stop(); if (opt.onMake) opt.onMake(); else { history.replaceState(null, '', location.pathname); location.reload(); } };
@@ -69,12 +70,16 @@ export function startViewer(root, st, opt = {}) {
     if (opened) return; opened = true;
     await stage.release();
     await wait(0.25);
+    // 每天亮一盏：12 月 1 日亮第一盏，25 日全亮
+    const now = new Date(), dec = now.getMonth() === 11, nth = dec ? Math.min(25, now.getDate()) : now.getMonth() === 0 ? 25 : 1;
     await card.play({
+      litTo: st.adv && nth < 25 ? Math.max(0.06, (nth / 25) * 0.84) : 1,
       onName: () => audio.sfx('write', { dur: 0.9 }),
       onGrow: (d) => audio.growth(d),
       onLight: () => { audio.lightUp(); if (st.music !== 'none') tween(0.01, () => {}, { delay: 1.2 }).then(() => audio.music.play(st.music || 'tree')); },
     });
     await stk.reveal(0.11);
+    if (st.adv && nth < 25) { status.innerHTML = ''; el('b', '', status).textContent = `今天，为你亮起第 ${nth} 盏灯`; el('span', '', status).textContent = `圣诞那天，整棵树都会亮 · 还有 ${25 - nth} 天`; status.style.bottom = '96px'; status.classList.remove('off'); }
     await wait(0.5);
     peek();
     end.classList.remove('off');

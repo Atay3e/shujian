@@ -12,7 +12,7 @@ async function boot() {
   const code = readHash();
   if (code) {
     const st = await decode(code);
-    if (st && st.theme) { window.app = startViewer(root, st, { autoplay: q.get('auto') ? +q.get('auto') : 0, preview: q.has('peek') }); return; }
+    if (st && st.theme) { window.app = startViewer(root, st, { autoplay: q.get('auto') ? +q.get('auto') : 0, preview: q.has('peek'), onRelay: (s) => startStudio(root, { ...STUDIO_DEFAULTS, ...s, relay: true, stamped: true, _tab: 'stick' }) }); return; }
   }
   const draft = q.has('fresh') ? { ...STUDIO_DEFAULTS } : loadDraft();
   if (q.get('t')) draft.theme = q.get('t');

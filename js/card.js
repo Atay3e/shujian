@@ -6,7 +6,7 @@ import { paperURL } from './paper.js';
 export const CARD_W = 600, CARD_H = 840;
 
 export const DEFAULTS = {
-  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '',
+  theme: 'ink', to: '小雨', title: 'Merry Christmas', msg: '今年也辛苦啦。\n愿你的冬天有热可可、有好觉、\n有人惦记。', from: '', v: 0, font: '', stickers: [], gt: '', gb: '', bulb: '', snowfall: '', nf: '', pc: '', dd: [], tr: '', by: [],
 };
 
 export const PENS = ['#fdfaf1', '#b3312a', '#1f5a41', '#d2a548', '#23312a'];
@@ -125,6 +125,7 @@ export class Card {
     this.colo.innerHTML = '';
     const l1 = el('div', 'c1', this.colo); l1.textContent = name ? `这棵树只为 ${name} 生长` : '';
     const l2 = el('div', 'c2', this.colo); l2.textContent = `${th.name} · No. ${seedHex}`;
+    if ((d.by || []).length) { const l3 = el('div', 'c3', this.colo); l3.textContent = `和你一起装点这棵树的人：${d.by.join('、')}`; }
     this._fontJob();
   }
 
@@ -339,7 +340,8 @@ export class Card {
     o.onLight && o.onLight();
     tween(1.1 * k, (v) => { if (alive()) { this.garP = v; this._applyDeco(); } }, { ease: ease.linear, delay: 0.5 * k });
     tween(2.5, (v) => { if (alive()) this.snowA = v; }, { ease: ease.linear, delay: 0.6 * k });
-    await tween(1.3 * k, (v) => { if (alive()) this.lit = v; }, { ease: ease.inOutSine });
+    const litTo = o.litTo ?? 1;
+    await tween(1.3 * k * Math.max(0.3, litTo), (v) => { if (alive()) this.lit = v * litTo; }, { ease: ease.inOutSine });
   }
   cancelPlay() { this._playTok = (this._playTok || 0) + 1; }
 

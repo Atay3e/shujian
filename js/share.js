@@ -13,7 +13,7 @@ export function pack(st) {
   return {
     t: st.theme, n: st.to, g: st.title, m: st.msg, f: st.from, v: st.v | 0, mf: st.font || '',
     w: st.seal || '', k: st.motif || '', d: st.date || '', mu: st.music ?? '',
-    gt: st.gt || undefined, gb: st.gb || undefined, bl: st.bulb || undefined, sf: st.snowfall || undefined, nf: st.nf || undefined, ev: st.ev || undefined, ln: st.ln || undefined, pc: st.pc || undefined, tr: st.tr || undefined, dd: (st.dd || []).length ? st.dd.map((s) => [s.c, s.w, ...s.p]) : undefined,
+    gt: st.gt || undefined, gb: st.gb || undefined, bl: st.bulb || undefined, sf: st.snowfall || undefined, nf: st.nf || undefined, ev: st.ev || undefined, ln: st.ln || undefined, pc: st.pc || undefined, tr: st.tr || undefined, by: (st.by || []).length ? st.by : undefined, adv: st.adv ? 1 : undefined, dd: (st.dd || []).length ? st.dd.map((s) => [s.c, s.w, ...s.p]) : undefined,
     s: (st.stickers || []).map((s) => [s.i, s.l === 'in' ? 1 : s.l === 'left' ? 2 : 0, s.x, s.y, Math.round(s.s * 100), s.r, s.h]),
   };
 }
@@ -21,7 +21,7 @@ export function unpack(o) {
   return {
     theme: o.t, to: o.n || '', title: o.g || '', msg: o.m || '', from: o.f || '', v: o.v | 0, font: o.mf || '',
     seal: o.w || '', motif: o.k || '', date: o.d || '', music: o.mu ?? '',
-    gt: o.gt || '', gb: o.gb || '', bulb: o.bl || '', snowfall: o.sf || '', nf: o.nf || '', ev: o.ev || '', ln: o.ln || '', tr: o.tr || '', pc: /^#[0-9a-f]{6}$/i.test(o.pc || '') ? o.pc : '', dd: (o.dd || []).slice(0, 80).map((a) => ({ c: a[0] | 0, w: +a[1] || 4, p: a.slice(2, 1200).map((n) => +n || 0) })),
+    gt: o.gt || '', gb: o.gb || '', bulb: o.bl || '', snowfall: o.sf || '', nf: o.nf || '', ev: o.ev || '', ln: o.ln || '', tr: o.tr || '', by: (o.by || []).slice(-12).map((n) => String(n).slice(0, 10)), adv: !!o.adv, pc: /^#[0-9a-f]{6}$/i.test(o.pc || '') ? o.pc : '', dd: (o.dd || []).slice(0, 80).map((a) => ({ c: a[0] | 0, w: +a[1] || 4, p: a.slice(2, 1200).map((n) => +n || 0) })),
     stickers: (o.s || []).slice(0, 40).map((a) => ({ i: String(a[0]), l: a[1] === 2 ? 'left' : a[1] ? 'in' : 'cover', x: +a[2] || 0, y: +a[3] || 0, s: (+a[4] || 100) / 100, r: +a[5] || 0, h: a[6] == null ? -1 : +a[6] })),
   };
 }

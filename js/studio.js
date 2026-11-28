@@ -12,7 +12,7 @@ import { startViewer, soundButton } from './viewer.js';
 
 const KEY = 'shujian-draft-v1';
 const TABS = [['card', '名字'], ['deco', '搭配'], ['stick', '贴画'], ['letter', '写信'], ['seal', '封缄'], ['send', '寄出']];
-export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false, ev: '', ln: '' };
+export const STUDIO_DEFAULTS = { ...DEFAULTS, seal: '', motif: 'tree', date: '', music: 'tree', stamped: false, ev: '', ln: '', adv: false };
 
 export function loadDraft() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.theme) return { ...STUDIO_DEFAULTS, ...d }; } catch (e) { /* 没有草稿 */ } return { ...STUDIO_DEFAULTS }; }
 
@@ -307,7 +307,10 @@ export function startStudio(root, st) {
     <div class="field"><button class="btn wide" id="x-save" type="button">存封面图</button></div>
     <div class="field"><button class="btn wide" id="x-new" type="button">再做一张</button></div>`;
   const linkEl = pane.send.querySelector('#x-link'); let link = '';
-  async function refreshLink() { link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize() }); linkEl.textContent = link; }
+  async function refreshLink() {
+    const who = st.relay ? (pane.stick.querySelector('#r-name').value || '').trim() : '';
+    link = await makeLink({ ...st, seal: sealColor(), stickers: stk.serialize(), by: (st.by || []).concat(who ? [who] : []).slice(-12) }); linkEl.textContent = link;
+  }
   pane.send.querySelector('#x-copy').onclick = async () => {
     await refreshLink();
     try { await navigator.clipboard.writeText(link); } catch (e) { const r = document.createRange(); r.selectNodeContents(linkEl); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); } catch (e2) { /* 让用户自己长按复制 */ } }
@@ -382,6 +385,8 @@ export function startStudio(root, st) {
   pane.seal.prepend(fieldOf('#k-env'), fieldOf('#k-liner'));              // ⑤ 先信封和内衬，再火漆和印记
   pane.seal.append(fieldOf('#k-stamp'));                                 // ⑤ 选完信封和火漆，最后盖章
   pane.send.prepend(fieldOf('#k-date'), fieldOf('#k-music'));            // ⑥ 哪天打开、八音盒归到寄出
+  { const f = el('div', 'field'); f.innerHTML = '<label>点灯</label><div class="chips" id="x-adv"></div>'; fieldOf('#k-music').before(f); chipRow(f.querySelector('#x-adv'), [['', '一次全亮'], ['1', '每天亮一盏']], 'adv'); st.adv = st.adv ? '1' : ''; }
+  if (st.relay) { const f = el('div', 'field'); f.innerHTML = '<label>你的名字</label><input class="inp" id="r-name" maxlength="10" autocomplete="off" spellcheck="false">'; pane.stick.prepend(f); }
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));

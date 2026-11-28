@@ -49,6 +49,7 @@
 
 /* 手绘层 */
 .card.pen .face.front { cursor: crosshair; }
+.card .colophon .c3 { margin-top: 12px; font-family: "LXGW WenKai", "Kaiti SC", serif; font-size: 13.5px; letter-spacing: .06em; padding: 0 60px; line-height: 1.7; }
 /* 贴纸层 */
 .card .stk-layer { position: absolute; inset: 0; }
 
