@@ -44,7 +44,7 @@ export function asciiTree(seed, name, o = {}) {
     g.clearRect(0, 0, 600, 840);
     g.font = `600 ${CH - 2}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const ch = (x, y, c, col, a = 1, w2) => { g.globalAlpha = a; g.fillStyle = col; if (w2) { g.save(); g.font = `600 ${CH - 3}px "Noto Serif SC", "Songti SC", serif`; g.fillText(c, (x + 1) * CW, (y + 0.5) * CH + 1); g.restore(); } else g.fillText(c, (x + 0.5) * CW, (y + 0.5) * CH + 1); };
-    const groundRow = env.ground != null ? Math.round(env.ground / CH) : baseRow + 4, bs = shift(baseRow);
+    const groundRow = Math.max(baseRow + 3, env.ground != null ? Math.round(env.ground / CH) : baseRow + 4), bs = shift(baseRow);
     // 树身：按顺序一个一个敲出来，刚敲出来的那个最亮
     const head = clamp((t - 0.1) / 0.66) * nAll;
     for (const c of cells) { if (c.n > head) break; const fresh = clamp(1 - (head - c.n) / 26); ch(c.x, c.y, c.ch, fresh > 0.01 && head < nAll ? TONE[3] : TONE[c.tone], 1, c.wide2); }

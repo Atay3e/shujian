@@ -54,7 +54,8 @@ export function pixelTree(seed, o = {}) {
 
   function draw(g, t, env = {}) {
     g.clearRect(0, 0, 600, 840);
-    const groundRow = env.ground != null ? Math.round(env.ground / PX) : baseRow + 4;
+    // 地面在哪一行：配别的雪地时地面可能比树底还高，那也至少留两格树干（画在雪地上面），不能让树干没了
+    const groundRow = Math.max(baseRow + 3, env.ground != null ? Math.round(env.ground / PX) : baseRow + 4);
     const cell = (x, y, c, a = 1) => { g.globalAlpha = a; g.fillStyle = c; g.fillRect(x * PX, y * PX, PX + 0.4, PX + 0.4); };
     // 树干：两格宽，一直到地面
     const pt = clamp(t / 0.08);

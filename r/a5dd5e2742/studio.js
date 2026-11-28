@@ -87,7 +87,7 @@ export function startStudio(root, st) {
   function paintWhy() {
     const n = (st.to || '').trim(); whyEl.classList.toggle('off', !n); if (!n) return;
     const no = card.seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
-    whyEl.innerHTML = '<div class="seq"><b></b><svg viewBox="0 0 16 8" aria-hidden="true"><path d="M0 4h13M10 1l3.5 3L10 7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg><em></em></div><div class="tags"></div><p>名字会换算成一串数字，树的高矮、胖瘦、歪向、挂件和灯的圈数都照这串数字来。同一个名字，长出来的永远是同一棵。</p>';
+    whyEl.innerHTML = '<div class="seq"><b></b><svg viewBox="0 0 16 8" aria-hidden="true"><path d="M0 4h13M10 1l3.5 3L10 7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg><em></em></div><div class="tags"></div><p>名字会换算成一串数字，树的高矮、胖瘦、挂件和灯的圈数都照这串数字来。同一个名字，长出来的永远是同一棵。</p>';
     whyEl.querySelector('b').textContent = st.duo && (st.from || '').trim() ? `${n}＆${st.from.trim()}` : n; whyEl.querySelector('em').textContent = 'No. ' + no;
     const tags = whyEl.querySelector('.tags'); for (const t of card.traits || []) el('span', '', tags).textContent = t;
   }
