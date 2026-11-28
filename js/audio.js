@@ -19,7 +19,7 @@ function init() {
   if (ctx) return true;
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.38; master.connect(ctx.destination);
   // 一点房间里的混响
   const len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const n = Math.random() * 2 - 1; lp += (n - lp) * 0.35; d[i] = lp * Math.pow(1 - i / len, 3.2); } }
@@ -58,19 +58,19 @@ const SFX = {
   tick: (t, o = {}) => { noise(t, 0.018, { type: 'highpass', f0: 2600, gain: (o.gain || 0.1), attack: 0.001 }); tone(t, 320, 160, 0.03, 0.12 * (o.gain ? o.gain * 10 : 1)); },
   stick: (t) => { noise(t, 0.045, { type: 'lowpass', f0: 1100, gain: 0.3, attack: 0.002 }); tone(t, 330, 190, 0.06, 0.16); },
   pluck: (t) => { tone(t, 620, 320, 0.09, 0.12, 'triangle'); },
-  write: (t, o = {}) => { const d = o.dur || 0.8; const n = Math.max(2, Math.round(d / 0.13)); for (let i = 0; i < n; i++) noise(t + (i * d) / n, (d / n) * 0.9, { f0: 2600 + Math.random() * 1200, f1: 1800, q: 1.4, gain: 0.035 + Math.random() * 0.02, attack: 0.02 }); },
-  sizzle: (t, o = {}) => noise(t, o.dur || 0.9, { type: 'highpass', f0: 3800, gain: 0.035, attack: 0.15 }),
+  write: (t, o = {}) => { return; const d = o.dur || 0.8; const n = Math.max(2, Math.round(d / 0.13)); for (let i = 0; i < n; i++) noise(t + (i * d) / n, (d / n) * 0.9, { f0: 2600 + Math.random() * 1200, f1: 1800, q: 1.4, gain: 0.035 + Math.random() * 0.02, attack: 0.02 }); },
+  sizzle: (t, o = {}) => 0 && noise(t, o.dur || 0.9, { type: 'highpass', f0: 3800, gain: 0.035, attack: 0.15 }),
   chime: (t, o = {}) => bell(t, midi(o.m || 84), o.gain || 0.14, o.decay || 1.5),
   sparkle: (t) => { [91, 96, 100, 103].forEach((m, i) => bell(t + i * 0.07, midi(m), 0.09, 1.9)); },
 };
 
-let musicState = null;
+let musicState = null, primed = null;
 export const audio = {
   log: [], logging: false,
   get ready() { return !!ctx; },
   get muted() { return muted; },
   unlock() { if (!init()) return false; if (ctx.state === 'suspended') ctx.resume(); return true; },
-  setMuted(m) { muted = m; if (musicState) musicState.el.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05); },
+  setMuted(m) { muted = m; if (musicState) musicState.el.muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.38, ctx.currentTime, 0.05); },
   sfx(name, o) {
     if (this.logging) this.log.push({ t: clock.now, name, o });
     if (!ctx || ctx.state !== 'running' || !SFX[name]) return;
@@ -78,23 +78,32 @@ export const audio = {
   },
   // 树长出来时一串往上走的叮咚
   growth(dur) {
-    const scale = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
+    const scale = [72, 79, 84, 88];
     const n = scale.length;
     for (let i = 0; i < n; i++) { const at = dur * 0.86 * Math.pow(i / (n - 1), 0.85); setTimeoutClock(() => this.sfx('chime', { m: scale[i], gain: 0.035 + 0.025 * (i / n), decay: 1.1 }), at); }
     setTimeoutClock(() => this.sfx('sparkle'), dur * 0.9);
   },
   // 灯从下往上点亮：一串越来越亮的小铃
   lightUp() {
-    [79, 84, 88, 91, 96, 100, 103].forEach((m, i) => setTimeoutClock(() => this.sfx('chime', { m, gain: 0.05 + i * 0.012, decay: 1.6 }), i * 0.15));
-    setTimeoutClock(() => this.sfx('sparkle'), 1.15);
+    setTimeoutClock(() => this.sfx('sparkle'), 0.9);
   },
   music: {
-    play(id) {
-      this.stop(); if (id === 'none') return;
-      const tune = TUNES[id] || TUNES.winter;
-      const a = new Audio(tune.file); a.loop = true; a.volume = 0; a.muted = muted;
-      musicState = { id: TUNES[id] ? id : 'winter', el: a };
-      a.play().then(() => { const st = musicState; let v = 0; const t = setInterval(() => { if (musicState !== st) { clearInterval(t); return; } v = Math.min(0.55, v + 0.03); a.volume = v; if (v >= 0.55) clearInterval(t); }, 60); }).catch(() => { /* 浏览器不让自动播就不放 */ });
+    // 有些浏览器只许在手指按下的那一刻开始放声音：先在手势里把音乐「预热」一下，之后再放就不会被拦
+    prime(id) {
+      if (id === 'none' || musicState || primed) return;
+      const tune = TUNES[id] || TUNES.winter, a = new Audio(tune.file); a.loop = true; a.volume = 0; a.muted = muted;
+      primed = { id: TUNES[id] ? id : 'winter', el: a };
+      a.play().then(() => { if (primed && primed.el === a) a.pause(); }).catch(() => {});
+    },
+    play(id, vol = 0.6) {
+      if (id === 'none') { this.stop(); return; }
+      const key = TUNES[id] ? id : 'winter';
+      if (musicState && musicState.id === key) return;
+      this.stop();
+      let a; if (primed && primed.id === key) a = primed.el; else { a = new Audio(TUNES[key].file); a.loop = true; }
+      primed = null; a.volume = 0; a.muted = muted; try { a.currentTime = 0; } catch (e) { /* 还没加载好 */ }
+      const st = (musicState = { id: key, el: a });
+      a.play().then(() => { let v = 0; const t = setInterval(() => { if (musicState !== st) { clearInterval(t); return; } v = Math.min(vol, v + 0.03); a.volume = v; if (v >= vol) clearInterval(t); }, 60); }).catch(() => { if (musicState === st) musicState = null; });
     },
     stop() {
       const st = musicState; musicState = null; if (!st) return;

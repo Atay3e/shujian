@@ -117,7 +117,7 @@ export const THEMES = [
 }
 // 树可以脱开模板单独选；墨色跟着纸的深浅走
 export const TREES = {
-  ink: { label: '松枝', make: (s, n, dark) => inkTree(s, dark ? { ink: '#f4ecd8' } : {}) },
+  ink: { label: '松枝', make: (s, n, dark, ink) => inkTree(s, dark ? { ink: '#f4ecd8' } : { ink }) },
   foil: { label: '金线', make: (s) => foilTree(s) },
   cut: { label: '纸雕', make: (s) => cutTree(s) },
   type: { label: '名字', make: (s, n, dark) => typeTree(s, n, { dark }) },

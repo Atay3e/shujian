@@ -148,15 +148,54 @@ export class Card {
   buildTree() {
     const th = this.theme;
     this.seed = seedOf(this.data);
-    const nm = (this.data.to || '').trim(), pick = TREES[this.data.tr];
-    const raw = pick ? pick.make(this.seed, nm, th.glow === 'lighter') : th.tree(this.seed, nm);
-    // 这棵树自己的基因：高矮、胖瘦、灯绕几圈。同一个种子永远是同一棵
-    const gr = rng(this.seed ^ 0x51ed27), ge = (this.gene = { sx: gr.range(0.78, 1.16), sy: gr.range(0.86, 1.07), turns: 4 + gr.int(0, 4) });
-    const sh = raw.shape, B = sh.base, fx = (x) => 300 + (x - 300) * ge.sx, fy = (y) => B + (y - B) * ge.sy;
-    this.tree = { ...raw, hang: raw.hang.map((p) => ({ x: fx(p.x), y: fy(p.y) })), shape: { ...sh, top: fy(sh.top), wide: sh.wide * ge.sx },
-      relayout: raw.relayout && (() => raw.relayout()),
-      draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, env); g.restore(); } };
-    this.traits = [TREES[this.data.tr] ? TREES[this.data.tr].label : { ink: '松枝', pine: '松枝', foil: '金线', cut: '纸雕', type: '名字', snow: '雪花', berry: '雪花' }[th.id], ge.sy > 1.0 ? '高挑' : ge.sy < 0.92 ? '矮墩墩' : '匀称', ge.sx < 0.9 ? '清瘦' : ge.sx > 1.06 ? '敦实' : '', `灯绕 ${ge.turns} 圈`].filter(Boolean).join(' · ');
+    const nm = (this.data.to || '').trim(), dark = th.glow === 'lighter';
+    const algo = TREES[this.data.tr] ? this.data.tr : ({ pine: 'ink', berry: 'snow' }[th.id] || th.id);
+    // —— 这棵树自己的基因，全部由种子决定：身形、歪不歪、挂什么、绕什么、有没有雪、墨色 ——
+    const gr = rng(this.seed ^ 0x51ed27);
+    const ge = (this.gene = {
+      sx: gr.range(0.7, 1.22), sy: gr.range(0.8, 1.08), turns: 4 + gr.int(0, 4), skew: gr.range(-0.075, 0.075),
+      orn: gr.pick(['ball', 'ball', 'star', 'heart', 'stripe', 'none']), ornN: gr.int(5, 13),
+      pal: gr.pick([['#c8352e', '#d9a441'], ['#d9a441', '#f3e2b0'], ['#c8352e', '#fffaf0'], ['#9c2630', '#2e6046'], ['#e8b7a8', '#d9a441']]),
+      gar: gr.pick(['none', 'ribbon', 'beads', 'none']), garC: gr.pick(['#c8352e', '#d9a441', '#fffaf0']), snow: gr.pick([0, 0, 1, 2]),
+      ink: gr.pick(['#1f3327', '#1f3327', '#1d4038', '#3d4a20', '#2a2a2a', '#4a3024']),
+    });
+    if (algo === 'type') { ge.gar = 'none'; ge.snow = 0; }   // 字排的树上不绕丝带、不积雪，免得挡字
+    const raw = TREES[algo].make(this.seed, nm, dark, ge.ink);
+    const sh = raw.shape, B = sh.base, fy = (y) => B + (y - B) * ge.sy, fx = (x, y) => 300 + (x - 300) * ge.sx + ge.skew * (fy(y) - B);
+    const hang = raw.hang.map((p) => ({ x: fx(p.x, p.y), y: fy(p.y) }));
+    const top = fy(sh.top), wide = sh.wide * ge.sx;
+    // 挂件挑间隔够远的挂点；缠绕沿着树身绕（和灯串错开半圈）
+    const orns = []; { const pool = hang.slice(), rr = rng(this.seed ^ 0x7a11); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+      for (const p of pool) { if (orns.length >= ge.ornN) break; if (p.y < top + 40 || p.y > B - 14) continue; if (orns.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 44)) orns.push({ ...p, r: rr.range(6.5, 10), c: ge.pal[orns.length % 2] }); } }
+    const gar = []; for (let i = 0; i <= 700; i++) { const s2 = i / 700, y = top + 30 + s2 * (B - top - 40), half = 8 + wide * Math.pow(s2, sh.pow) * 0.94, a = s2 * (ge.turns - 0.5) * Math.PI * 2 + Math.PI; gar.push([300 + Math.sin(a) * half + ge.skew * (y - B), y + (1 - Math.abs(Math.sin(a))) * 9, Math.cos(a)]); }
+    const caps = ge.snow ? hang.filter((p, i) => i % (ge.snow === 2 ? 2 : 4) === 0 && p.y > top + 30) : [];
+    const extras = (g, t) => {
+      const pg = clamp((t - 0.68) / 0.24);
+      if (ge.gar !== 'none' && pg > 0) {      // 丝带或珠串，只画绕到正面的那一段
+        const n = Math.floor(gar.length * pg);
+        if (ge.gar === 'ribbon') { g.lineCap = 'round'; for (const [w, c, al] of [[6.5, 'rgba(40,10,10,.28)', 1], [5, ge.garC, 0.95], [1.4, 'rgba(255,255,255,.5)', 0.8]]) { g.strokeStyle = c; g.lineWidth = w; g.globalAlpha = al; g.beginPath(); let on = false; for (let i = 0; i < n; i++) { const [x, y, z] = gar[i]; if (z > 0.05) { if (on) g.lineTo(x, y + (w === 6.5 ? 1.2 : w === 1.4 ? -1.2 : 0)); else { g.moveTo(x, y); on = true; } } else on = false; } g.stroke(); } }
+        else { g.fillStyle = ge.garC; let acc = 0; for (let i = 1; i < n; i++) { const [x, y, z] = gar[i]; acc += Math.hypot(x - gar[i - 1][0], y - gar[i - 1][1]); if (acc > 8 && z > 0.05) { acc = 0; g.globalAlpha = 0.95; g.beginPath(); g.arc(x, y, 2.4, 0, 6.3); g.fill(); g.globalAlpha = 0.5; g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 0.7, y - 0.7, 0.8, 0, 6.3); g.fill(); g.fillStyle = ge.garC; } } }
+        g.globalAlpha = 1;
+      }
+      const ps = clamp((t - 0.74) / 0.16);
+      if (ps > 0) for (const p of caps) { g.globalAlpha = ps * 0.35; g.fillStyle = 'rgba(90,100,110,1)'; g.beginPath(); g.ellipse(p.x, p.y - 1, 11 * ps, 4.2, 0, 0, 6.3); g.fill(); g.globalAlpha = ps; g.fillStyle = '#fffdf8'; g.beginPath(); g.ellipse(p.x, p.y - 2.6, 10 * ps, 4, 0, 0, 6.3); g.fill(); }
+      g.globalAlpha = 1;
+      if (ge.orn !== 'none') orns.forEach((o, i) => {
+        const p = clamp((t - 0.8 - i * 0.012) / 0.07); if (p <= 0) return;
+        const R = o.r * ease.outBack(p), x = o.x, y = o.y + 6 + R;
+        g.strokeStyle = dark ? 'rgba(255,250,240,.7)' : 'rgba(40,30,20,.6)'; g.lineWidth = 0.7; g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(x, y - R); g.stroke();
+        g.fillStyle = o.c; g.beginPath();
+        if (ge.orn === 'star') { for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? R * 0.45 : R * 1.15; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); }
+        else if (ge.orn === 'heart') { g.moveTo(x, y + R); g.bezierCurveTo(x - R * 1.7, y - R * 0.2, x - R * 0.7, y - R * 1.3, x, y - R * 0.45); g.bezierCurveTo(x + R * 0.7, y - R * 1.3, x + R * 1.7, y - R * 0.2, x, y + R); }
+        else g.arc(x, y, R, 0, 6.3);
+        g.fill();
+        if (ge.orn === 'stripe') { g.save(); g.clip(); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = R * 0.34; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x - R + k * R * 0.7, y + R); g.lineTo(x + k * R * 0.7 + R * 0.4, y - R); g.stroke(); } g.restore(); }
+        g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x - R * 0.32, y - R * 0.34, R * 0.26, 0, 6.3); g.fill();
+      });
+    };
+    this.tree = { ...raw, hang, shape: { ...sh, top, wide, skew: ge.skew }, relayout: raw.relayout && (() => raw.relayout()),
+      draw: (g, t, env) => { g.clearRect(0, 0, CARD_W, CARD_H); g.save(); g.translate(300, B); g.transform(1, 0, ge.skew, 1, 0, 0); g.scale(ge.sx, ge.sy); g.translate(-300, -B); raw.draw(g, t, env); g.restore(); extras(g, t); } };
+    this.traits = [TREES[algo].label, ge.sy > 1.0 ? '高挑' : ge.sy < 0.9 ? '矮墩墩' : '', ge.sx < 0.88 ? '清瘦' : ge.sx > 1.08 ? '敦实' : '', ge.skew > 0.035 ? '往右歪一点' : ge.skew < -0.035 ? '往左歪一点' : '', { ball: '挂彩球', star: '挂小星', heart: '挂红心', stripe: '挂条纹球', none: '' }[ge.orn], { ribbon: '绕丝带', beads: '绕珠串', none: '' }[ge.gar], ge.snow ? '枝头有雪' : '', `灯绕 ${ge.turns} 圈`].filter(Boolean).join(' · ');
     if (this.colo && this.colo.children[1]) this.colo.children[1].textContent = `${this.traits} · No. ${this.seed.toString(16).toUpperCase().padStart(8, '0').slice(0, 6)}`;
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
@@ -268,7 +307,7 @@ export class Card {
     for (let i = 0; i <= 900; i++) {
       const s = i / 900, y = sh.top + 34 + s * (sh.base - sh.top - 44);
       const half = 8 + sh.wide * Math.pow(s, sh.pow) * 0.9, a = s * turns * Math.PI * 2 + r * 6.28;
-      const x = 300 + Math.sin(a) * half, z = Math.cos(a), yy = y + (1 - Math.abs(Math.sin(a))) * 7;
+      const z = Math.cos(a), yy = y + (1 - Math.abs(Math.sin(a))) * 7, x = 300 + Math.sin(a) * half + (sh.skew || 0) * (yy - sh.base);
       if (px != null) acc += Math.hypot(x - px, yy - py);
       px = x; py = yy;
       if (acc > 26 && z > -0.15) { acc = 0; pts.push({ x, y: yy, z, c: pts.length % 3, ph: (pts.length * 2.399) % 6.28, r: 3.2 + (z + 0.15) * 1.6 }); }

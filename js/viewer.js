@@ -51,7 +51,7 @@ export function startViewer(root, st, opt = {}) {
   // 按住火漆
   let hold = null, opened = false;
   const startHold = (e) => {
-    if (opened) return; e.preventDefault(); audio.unlock();
+    if (opened) return; e.preventDefault(); audio.unlock(); audio.music.prime(st.music || 'winter');
     if (locked()) { // 还没到日子：信封摇摇头
       audio.sfx('tick');
       tween(0.5, (t) => { stage.rig.style.marginLeft = Math.sin(t * Math.PI * 5) * (1 - t) * 9 + 'px'; }, { ease: ease.linear }); return;

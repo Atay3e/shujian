@@ -295,7 +295,7 @@ export function startStudio(root, st) {
   function setDate(v) { st.date = v; env.setDate(parseDate(v)); paintDates(); save(); audio.sfx('tick'); }
   paintDates();
   const MUSIC = [...Object.entries(TUNES).map(([id, t]) => [id, t.label]), ['none', '不要']];
-  const musicChips = MUSIC.map(([id, label]) => { const c = el('button', 'chip', musicEl); c.type = 'button'; c.textContent = label; c.onclick = () => { st.music = id; paintMusic(); save(); audio.unlock(); audio.music.stop(); if (id !== 'none') { audio.music.play(id); clearTimeout(paintMusic.t); paintMusic.t = setTimeout(() => audio.music.stop(), 9000); } }; return [id, c]; });
+  const musicChips = MUSIC.map(([id, label]) => { const c = el('button', 'chip', musicEl); c.type = 'button'; c.textContent = label; c.onclick = () => { st.music = id; paintMusic(); save(); audio.unlock(); audio.music.play(id, 0.45); }; return [id, c]; });
   function paintMusic() { musicChips.forEach(([id, c]) => c.classList.toggle('on', id === st.music)); }
   paintMusic();
 
@@ -368,7 +368,7 @@ export function startStudio(root, st) {
     layout(); paintFlip();
     const wantEnv = id === 'seal' || id === 'send';
     if (wantEnv && !stage.inEnv) { await stage.enclose({ sealed: st.stamped }); if (!st.stamped) env.sealBox.classList.remove('pulse'); }
-    else if (!wantEnv && stage.inEnv) { audio.music.stop(); await stage.release(); }
+    else if (!wantEnv && stage.inEnv) { await stage.release(); }
     if (id === 'letter') await stage.openCard();
     else if (id === 'card' || id === 'deco') await stage.closeCard();
     if (id === 'send') { if (!st.stamped) await stamp(); await refreshLink(); }
@@ -394,6 +394,8 @@ export function startStudio(root, st) {
     const ni = f.querySelector('#s-note');
     stk.opt.onSelect = (it) => { ni.disabled = !it; ni.value = it ? it.d.t || '' : ''; };
     ni.addEventListener('input', () => { const it = stk.sel; if (!it) return; it.d.t = ni.value; stk._apply(it); st.stickers = stk.serialize(); save(); }); }
+  const startMusic = () => { window.removeEventListener('pointerdown', startMusic, true); audio.unlock(); audio.music.play(st.music || 'winter', 0.45); };
+  window.addEventListener('pointerdown', startMusic, true);
   stage.onFlip = () => paintFlip();
   paintThumbs(); paintFont(); refreshCount(); paintStamp();
   document.fonts && document.fonts.ready.then(() => setTimeout(paintThumbs, 400));
