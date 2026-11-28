@@ -283,7 +283,9 @@ export class Card {
   setOpen(o) {
     this.open = o;
     const ang = o * (this.opt.openAngle || 180);
-    this.leaf.style.transform = `rotateY(${-ang}deg)`;
+    this.leaf.style.transform = `rotateY(${-ang}deg) translateZ(0.5px)`;
+    // 合着的时候内页整个不画：封面和内页叠在同一个平面上，卡片一倾斜浏览器就来回抢着画，左边那条书脊阴影会一直闪
+    this.right.style.visibility = o > 0.0005 ? '' : 'hidden';
     // 翻过 90 度就直接换面：只靠 backface-visibility 的话，有些浏览器里正面的画布和图片会镜像透到背面
     this.front.style.visibility = ang > 90 ? 'hidden' : ''; this.back.style.visibility = ang < 90 ? 'hidden' : '';
     const s = Math.sin((ang * Math.PI) / 180);

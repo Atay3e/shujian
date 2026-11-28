@@ -103,7 +103,7 @@ export function openGift(root, g, ctx = {}) {
   const sc = Math.min(1.5, (root.clientWidth * 0.86) / w, (root.clientHeight * 0.66) / h);
   const holder = el('div', 'gm-holder', m); holder.style.width = w * sc + 'px'; holder.style.height = h * sc + 'px';
   if (obj) { const im = el('img', 'gm-obj', holder); im.src = objectSrc(g.id); im.alt = ''; el('div', 'gm-name', m).textContent = (OBJECTS[g.id] || [''])[0]; }
-  else { const inner = giftEl(g, ctx); inner.style.transform = `scale(${sc})`; holder.appendChild(inner); if (g.k === 'p') inner.classList.add('develop'); }
+  else { const inner = giftEl(g, ctx); inner.style.transform = `scale(${sc})`; holder.appendChild(inner); }
   const x = el('button', 'fab round gm-x', m); x.type = 'button'; x.setAttribute('aria-label', '收起'); x.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 260); ctx.onClose && ctx.onClose(); };
   x.onclick = close; m.addEventListener('pointerdown', (e) => { if (e.target === m) close(); });
@@ -137,11 +137,9 @@ export function fillerURL(id) {
   const url = c.toDataURL('image/jpeg', 0.86); fillCache.set(id, url); return url;
 }
 
-// 缎带蝴蝶结：两个环（能看见环里面暗的那一面）、中间的结、两条带尖角的飘带
-const BOW = '<svg viewBox="0 0 300 250" aria-hidden="true"><defs><linearGradient id="bwA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--rib-l)"/><stop offset=".45" style="stop-color:var(--rib)"/><stop offset="1" style="stop-color:var(--rib-d)"/></linearGradient><linearGradient id="bwB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--rib-d)"/><stop offset="1" style="stop-color:var(--rib-dd)"/></linearGradient><linearGradient id="bwC" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--rib-d)"/><stop offset=".5" style="stop-color:var(--rib-l)"/><stop offset="1" style="stop-color:var(--rib-d)"/></linearGradient></defs>'
-  + '<g id="bwTail"><path d="M140 120C120 150 96 186 78 236l26-14 12 26c10-44 26-84 44-118z" fill="url(#bwA)"/><path d="M140 120c-12 20-24 42-34 66 8-8 20-12 30-12 6-18 14-36 24-52z" fill="var(--rib-dd)" opacity=".35"/></g><use href="#bwTail" transform="translate(300 0) scale(-1 1)"/>'
-  + '<g id="bwLoop"><path d="M150 112C112 52 44 30 20 66c-22 34 10 84 66 84 28 0 50-14 64-38z" fill="url(#bwA)"/><path d="M138 110C108 78 66 64 48 82c-14 16 4 42 36 44 22 1 40-6 54-16z" fill="url(#bwB)"/><path d="M30 70c14-22 48-20 80 4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".35"/><path d="M96 148c20-4 38-16 52-34" fill="none" stroke="var(--rib-dd)" stroke-width="3" stroke-linecap="round" opacity=".35"/></g><use href="#bwLoop" transform="translate(300 0) scale(-1 1)"/>'
-  + '<rect x="126" y="88" width="48" height="50" rx="16" fill="url(#bwC)"/><path d="M138 92c-3 14-3 28 0 42M162 92c3 14 3 28 0 42" fill="none" stroke="var(--rib-dd)" stroke-width="2" opacity=".4"/><path d="M146 92c-2 12-2 26 0 40" fill="none" stroke="#fff" stroke-width="2.5" opacity=".3"/></svg>';
+// 蝴蝶结：Blender 建的 3D 缎带模型，渲染成一张灰度图（素材/物件原图/做蝴蝶结.py）。
+// 网页里把它「强光」叠在丝带的颜色上：亮的地方更亮、暗的地方更暗，所以什么颜色的丝带都是同一个真模型
+const BOW = '<i class="bow-ink"></i>';
 
 export class Parcel {
   // o: { box, tree, paper, items, ctx:{to, from, env, seal}, editable, onChange, onSelect, onRemove, onPick }
@@ -161,8 +159,10 @@ export class Parcel {
     this._view(0, 0); this._lid(0, 0); this._vars(0, 0); this.lid.style.visibility = 'hidden';
     this.update(o); this._bind();
   }
-  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); }
-  _lid(z, a) { this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
+  _view(ax, az) { this.ax = ax; this.az = az; this.rig.style.setProperty('--ax', ax + 'deg'); this.rig.style.setProperty('--az', az + 'deg'); this._cull(); }
+  // 盖子盖严、又是从正上方看的时候，盒壁和盒底反正看不见，干脆不画（有的屏幕缩放比例下，浏览器会把盒壁错排到盖子上面，露出一条暗边）
+  _cull() { this.rig.classList.toggle('cull', this.lid.style.visibility !== 'hidden' && (this._lz || 0) < 1 && (this._lo ?? 1) > 0.99 && (this.ax || 0) < 0.5); }
+  _lid(z, a) { this._lz = z; this._lo = a; this.lid.style.setProperty('--lz', z + 'px'); this.lid.style.setProperty('--lo', a); this._cull(); }   // 透明度设在每个面上：设在整个盖子上会把 3D 压扁
   _vars(rp, bp) { this.rig.style.setProperty('--rp', rp); this.rig.style.setProperty('--bp', bp); }
   update(o) {
     this.o = { ...this.o, ...o }; o = this.o; const b = (this.box = o.box || (o.box = { ...BOX_DEFAULTS }));
@@ -217,7 +217,7 @@ export class Parcel {
   }
   // 新东西飞进盒子：从上面落下来，弹一下
   dropIn(it) { const n = it._n; if (!n) return; n.classList.add('drop'); setTimeout(() => n.classList.remove('drop'), 700); audio.sfx('stick'); }
-  setClosed(c) { this.closed = !!c; this.lid.style.visibility = c ? '' : 'hidden'; this._lid(0, c ? 1 : 0); this._vars(c ? 1 : 0, c ? 1 : 0); this._view(0, 0); this.el.classList.toggle('closed', this.closed); }
+  setClosed(c) { this.closed = !!c; this.lid.style.visibility = c ? '' : 'hidden'; this._cull(); this._lid(0, c ? 1 : 0); this._vars(c ? 1 : 0, c ? 1 : 0); this._view(0, 0); this.el.classList.toggle('closed', this.closed); }
   // 封箱：镜头斜过来 → 盖子落下 → 丝带缠上 → 蝴蝶结弹出来 → 镜头回到正上方
   async seal() {
     if (this.busy || this.closed) return; this.busy = true; this.select(null);
@@ -240,7 +240,7 @@ export class Parcel {
     await tween(0.55, (t) => this._vars(1 - t, 0), { ease: ease.inOutCubic });
     audio.sfx('paper'); this._confetti();
     await tween(0.8, (t) => this._lid(520 * t, 1 - clamp((t - 0.35) / 0.65)), { ease: ease.inCubic });
-    this.lid.style.visibility = 'hidden'; audio.sfx('sparkle');
+    this.lid.style.visibility = 'hidden'; this._cull(); audio.sfx('sparkle');
     this.layer.classList.add('reveal');
     await tween(0.9, (t) => this._view(56 * (1 - t), -30 * (1 - t)), { ease: ease.inOutCubic });
     this.closed = false; this.el.classList.remove('closed'); this.busy = false;
