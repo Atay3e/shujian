@@ -75,7 +75,7 @@ export class Envelope {
     this.pocket.style.backgroundImage = url; this.flapOut.style.backgroundImage = `linear-gradient(180deg, rgba(255,255,255,.1), rgba(60,40,20,.06)), ${url}`;
     const liner = `url(${linerURL(theme.liner.kind, theme.liner.a, theme.liner.b)})`;
     this.inner.style.backgroundImage = liner; this.flapIn.style.backgroundImage = `linear-gradient(0deg, rgba(0,0,0,.18), rgba(0,0,0,0) 60%), ${liner}`;
-    this.front.style.setProperty('--env-ink', theme.id === 'type' ? '#1d5a40' : '#2c3a30');
+    this.front.style.setProperty('--env-ink', theme.env.dark ? (theme.id === 'foil' ? '#e2c273' : '#fdfaf1') : theme.id === 'type' ? '#1d5a40' : '#2c3a30');
     this.drawPostmark();
   }
   setName(name) {
@@ -87,7 +87,7 @@ export class Envelope {
   drawPostmark() {
     const g = this.pmG, d = this.date || new Date();
     g.clearRect(0, 0, 170, 170); g.save(); g.translate(85, 85);
-    const col = this.theme.id === 'type' || this.theme.id === 'ink' ? '#1d5a40' : '#a02a34';
+    const col = this.theme.env.dark ? (this.theme.id === 'foil' ? '#e2c273' : '#fdfaf1') : this.theme.id === 'type' || this.theme.id === 'ink' ? '#1d5a40' : '#a02a34';
     g.strokeStyle = col; g.fillStyle = col; g.globalAlpha = 0.72;
     g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 62, 0, TAU); g.stroke();
     g.lineWidth = 1; g.beginPath(); g.arc(0, 0, 56, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, 37, 0, TAU); g.stroke();

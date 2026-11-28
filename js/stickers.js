@@ -157,7 +157,8 @@ export class Stickers {
     const root = this.card.el;
     const find = (target) => { const n = target.closest && target.closest('.stk'); return n ? this.items.find((it) => it.el === n) : null; };
     root.addEventListener('pointerdown', (e) => {
-      const it = find(e.target);
+      let it = find(e.target);
+      if (!it && this._drag && e.pointerType === 'touch') it = this._drag.it;   // 第二根手指落在贴纸外面也算捏合
       if (!it) { this.select(null); return; }
       e.preventDefault(); e.stopPropagation();
       const h = e.target.closest('.stk-h');

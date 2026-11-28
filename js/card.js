@@ -81,7 +81,7 @@ export class Card {
     const s = this.el.style;
     s.setProperty('--ink', th.ink); s.setProperty('--sub', th.sub); s.setProperty('--accent', th.accent); s.setProperty('--msg-ink', th.msgInk);
     s.setProperty('--name-font', th.nameFont); s.setProperty('--cap-font', th.capFont);
-    this.capName.style.fontWeight = th.nameWeight; this.capName.style.fontStyle = th.nameItalic ? 'italic' : 'normal';
+    this.capName.style.fontWeight = th.nameWeight;
     this.capName.classList.toggle('foil', !!th.foil); this.capTitle.classList.toggle('foil', !!th.foil);
     if (th.deco) { this.decoB.src = th.deco + '-bottom.webp'; this.decoT.src = th.deco + '-top.webp'; }
     this.decoB.style.display = this.decoT.style.display = th.deco ? '' : 'none';
@@ -96,6 +96,7 @@ export class Card {
     const name = (d.to || '').trim();
     const cjk = isCJK(name);
     this.capName.style.fontSize = (cjk ? th.nameSize : th.nameLatSize) * (name.length > 8 ? 0.7 : name.length > 5 ? 0.85 : 1) + 'px';
+    this.capName.style.fontStyle = th.nameItalic && !cjk ? 'italic' : 'normal';
     this.capName.textContent = '';
     this._chars = [...name].map((ch) => { const sp = el('span', 'ch', this.capName); sp.textContent = ch === ' ' ? ' ' : ch; return sp; });
     this.capTitle.textContent = d.title || '';
@@ -105,12 +106,13 @@ export class Card {
     this.msgEl.style.fontFamily = f.css;
     this.mTitle.textContent = d.title || '';
     this.mTo.textContent = name ? name + (cjk ? '：' : ',') : '';
-    const body = d.msg || '';
+    const body = (d.msg || '').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '');
     const n = [...body].length;
     const base = n <= 36 ? 29 : n <= 80 ? 25.5 : n <= 140 ? 22.5 : n <= 220 ? 19.5 : 17;
     this.msgEl.style.setProperty('--fs', base * f.size + 'px');
     this.mBody.textContent = body;
     this.mFrom.textContent = d.from ? '— ' + d.from : '';
+    this._fitMsg(base * f.size);
     const seedHex = seedOf(d).toString(16).toUpperCase().padStart(8, '0').slice(0, 6);
     this.colo.innerHTML = '';
     const l1 = el('div', 'c1', this.colo); l1.textContent = name ? `这棵树只为 ${name} 生长` : '';
@@ -127,7 +129,7 @@ export class Card {
     await ensureFonts(specs);
     if (token !== this._ft) return;
     if (this.tree && this.tree.relayout) this.tree.relayout();
-    this._dirty = true; this.drawEmblem();
+    this._dirty = true; this.drawEmblem(); this._fitMsg();
   }
 
   buildTree() {
@@ -136,6 +138,18 @@ export class Card {
     this.tree = th.tree(this.seed, (this.data.to || '').trim());
     this._dirty = true; this.drawEmblem(); this._buildLights();
     if (this.onTree) this.onTree(this.tree);
+  }
+
+  // 留言放不下就缩字号，直到不压住落款
+  _fitMsg(start) {
+    if (start) this._fs0 = start;
+    let fs = this._fs0 || 24;
+    for (let i = 0; i < 14; i++) {
+      this.msgEl.style.setProperty('--fs', fs + 'px');
+      const room = 840 - this.mBody.offsetTop - (this.data.from ? 170 : 110);
+      if (!this.mBody.offsetHeight || this.mBody.offsetHeight <= room || fs <= 12.5) break;
+      fs -= 1.2;
+    }
   }
 
   // 内页左边的小树徽记：把这棵树缩小、压成一个颜色
@@ -247,8 +261,8 @@ export class Card {
       for (let i = 0; i < n; i++) {
         const b = this.lights[i], on = clamp(lit * (n + 6) - i, 0, 1); if (on <= 0) break;
         const tw = 0.62 + 0.38 * Math.sin(t * 2.1 + b.ph) * Math.sin(t * 0.7 + b.ph * 1.7);
-        const R = b.r * (th.glow === 'lighter' ? 5.2 : 2.5) * (0.8 + 0.4 * on);
-        g.globalAlpha = on * tw * (th.glow === 'lighter' ? 0.95 : 0.7);
+        const R = b.r * (th.glow === 'lighter' ? 3.6 : 2.4) * (0.8 + 0.4 * on);
+        g.globalAlpha = on * tw * (th.glow === 'lighter' ? 0.62 : 0.6);
         g.drawImage(this._sprite(th.bulbs[b.c]), b.x - R, b.y - R, R * 2, R * 2);
       }
       g.globalCompositeOperation = 'source-over';
@@ -256,8 +270,8 @@ export class Card {
       // 树顶的光晕和四道光芒
       const top = clamp((lit - 0.85) / 0.15);
       if (top > 0) {
-        const pulse = 0.8 + 0.2 * Math.sin(t * 1.6), R = 74 * (0.7 + 0.3 * top) * pulse;
-        g.globalCompositeOperation = th.glow || 'source-over'; g.globalAlpha = top * (th.glow === 'lighter' ? 0.9 : 0.5);
+        const pulse = 0.85 + 0.15 * Math.sin(t * 1.6), R = 56 * (0.7 + 0.3 * top) * pulse;
+        g.globalCompositeOperation = th.glow || 'source-over'; g.globalAlpha = top * (th.glow === 'lighter' ? 0.6 : 0.4);
         g.drawImage(this._sprite(th.bulbs[0]), 300 - R, this.starY - R, R * 2, R * 2);
         g.globalAlpha = top * 0.75; g.fillStyle = th.glow === 'lighter' ? '#fff6d8' : 'rgba(255,214,130,.9)';
         g.save(); g.translate(300, this.starY); g.rotate(Math.sin(t * 0.4) * 0.12);

@@ -67,6 +67,7 @@ export class Stage {
   _apply() {
     const v = this.v;
     this.rig.style.transform = `translate(${v.cx}px, ${v.cy + v.lift * v.scale}px) scale(${v.scale})`;
+    this.card.el.style.setProperty('--vs', (v.scale * v.cardS).toFixed(3));
     this.card.el.style.transform = `translate(${-CARD_W / 2 + v.shift * CARD_W / 2}px, ${-CARD_H / 2 + v.cardY}px) scale(${v.cardS})`;
     this.env.setPose(v.envY, v.envS, v.envA);
   }

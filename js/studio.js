@@ -235,7 +235,11 @@ export function startStudio(root, st) {
   if (!navigator.share) shareBtn.style.display = 'none';
   shareBtn.onclick = async () => { await refreshLink(); try { await navigator.share({ title: `给${st.to || '你'}的圣诞贺卡`, url: link }); } catch (e) { /* 取消了 */ } };
   pane.send.querySelector('#x-preview').onclick = () => preview();
-  pane.send.querySelector('#x-new').onclick = () => { localStorage.removeItem(KEY); audio.music.stop(); startStudio(root, { ...STUDIO_DEFAULTS, theme: st.theme }); };
+  const newBtn = pane.send.querySelector('#x-new'); let armed = 0;
+  newBtn.onclick = () => {
+    if (Date.now() - armed > 3000) { armed = Date.now(); newBtn.textContent = '确认清空'; newBtn.classList.add('red'); setTimeout(() => { newBtn.textContent = '再做一张'; newBtn.classList.remove('red'); }, 3000); return; }
+    localStorage.removeItem(KEY); audio.music.stop(); startStudio(root, { ...STUDIO_DEFAULTS, theme: st.theme });
+  };
   function preview() {
     audio.music.stop(); clearTimeout(saveT);
     const snap = { ...st, seal: sealColor(), stickers: stk.serialize() };
@@ -244,17 +248,19 @@ export function startStudio(root, st) {
   }
 
   // —— 换页签：舞台跟着摆 ——
-  let cur = null, busy = false;
+  let cur = null, busy = false, pendingTab = null;
   const stepNo = panel.querySelector('.foot .step b'), nextBtn = panel.querySelector('.foot .next');
-  nextBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i < TABS.length - 1) go(TABS[i + 1][0]); else preview(); };
+  nextBtn.onclick = () => { const i = TABS.findIndex(([k]) => k === cur); if (i < TABS.length - 1) go(TABS[i + 1][0]); else pane.send.querySelector('#x-copy').click(); };
   flip.onclick = async () => { if (busy || stage.inEnv) return; busy = true; audio.unlock(); stk.select(null); if (card.open < 0.5) await stage.openCard(); else await stage.closeCard(); paintFlip(); busy = false; };
   const paintFlip = () => { flip.textContent = card.open > 0.5 ? '合上' : '翻开'; flip.style.display = stage.inEnv || cur === 'seal' || cur === 'send' ? 'none' : ''; };
   async function go(id) {
-    if (busy || id === cur) return; busy = true; audio.unlock();
+    if (id === cur && !busy) return;
+    if (busy) { pendingTab = id; return; }
+    busy = true; pendingTab = null; audio.unlock();
     cur = id; st._tab = id;
     const idx = TABS.findIndex(([k]) => k === id);
     TABS.forEach(([k], i) => { tabBtn[k].classList.toggle('on', k === id); tabBtn[k].classList.toggle('done', i < idx); pane[k].classList.toggle('on', k === id); });
-    stepNo.textContent = '0' + (idx + 1); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '预览';
+    stepNo.textContent = '0' + (idx + 1); nextBtn.textContent = idx < TABS.length - 1 ? `下一步 · ${TABS[idx + 1][1]}` : '复制链接';
     panes.scrollTop = 0; stk.select(null);
     stage.tiltAmt = id === 'stick' ? 0 : 0.75;
     layout(); paintFlip();
@@ -266,6 +272,7 @@ export function startStudio(root, st) {
     if (id === 'send') { if (!st.stamped) await stamp(); await refreshLink(); }
     if (id === 'letter') paintFont();
     paintFlip(); refreshCount(); busy = false;
+    if (pendingTab && pendingTab !== cur) go(pendingTab);
   }
 
   paintThumbs(); paintFont(); refreshCount(); paintStamp();

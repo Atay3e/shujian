@@ -25,8 +25,8 @@ export function typeTree(seed, name) {
     const word = chars.join('');
     while (y < baseY - 10) {
       const s = (y - topY) / H;
-      let fs = r.pick(sizes.slice(0, 2 + Math.round(s * 4)));
-      if (row % 2 === 1 && fs > 30 && r() < 0.6) fs = r.pick(sizes.slice(0, 2));
+      let fs = sizes[Math.min(5, Math.max(0, Math.round(s * 4.6 + r.range(-0.6, 0.6))))];
+      if (row % 2 === 1 && fs > 30) fs = sizes[1];
       if (row === 0) fs = sizes[0];
       const lh = cjk ? 1.02 : 0.8;
       if (y + fs * lh > baseY + 12) fs = (baseY + 8 - y) / lh;
@@ -41,9 +41,10 @@ export function typeTree(seed, name) {
       let text;
       if (cjk) {
         const cw = g.measureText('国').width;
-        const m = Math.max(1, Math.round(w / cw));
-        text = ''; for (let i = 0; i < m; i++) text += chars[(idx + i) % chars.length];
-        idx += m;
+        let m = Math.max(1, Math.round(w / cw)); const L = chars.length;
+        if (m >= L) { m = Math.max(L, Math.round(m / L) * L); idx = 0; }
+        text = ''; for (let i = 0; i < m; i++) text += chars[(idx + i) % L];
+        idx = m >= L ? 0 : idx + m;
       } else {
         const ww = g.measureText(word).width, sw = g.measureText(' · ').width;
         const m = Math.max(1, Math.round((w + sw) / (ww + sw)));

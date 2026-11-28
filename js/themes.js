@@ -43,7 +43,7 @@ export const THEMES = [
     ink: '#e2c273', sub: '#b99d58', accent: '#e2c273', msgInk: '#23382c',
     nameFont: `${LAT_SERIF}, ${SONG}`, nameSize: 50, nameLatSize: 60, nameWeight: 600, nameItalic: true, capFont: `${LAT_SERIF}, ${SONG}`,
     msgFont: 'song',
-    env: { img: 'assets/paper/env-foil.jpg',  base: '#efe8da', grain: 5, mottle: 3, relief: 22, fibers: 300, seed: 23 }, liner: { kind: 'dots', a: '#1c3a2c', b: '#d6b25e' },
+    env: { img: 'assets/paper/env-foil.jpg',  base: '#21402f', dark: true, grain: 5, mottle: 3, relief: 22, fibers: 300, seed: 23 }, liner: { kind: 'dots', a: '#1c3a2c', b: '#d6b25e' },
     seal: 'gold', table: ['#e9e6de', '#d5d0c4'],
     decor(g, env = {}) {
       g.strokeStyle = foilGradient(g, env.tx, env.ty); g.fillStyle = g.strokeStyle;
@@ -94,7 +94,7 @@ export const THEMES = [
     ink: '#fdfaf1', sub: '#fdfaf1', accent: '#b9322b', msgInk: '#4a3a28',
     nameFont: `${LAT_SCRIPT}, "Long Cang", ${KAI}`, nameSize: 62, nameLatSize: 74, nameWeight: 400, capFont: `${LAT_SERIF}, ${SONG}`,
     msgFont: 'cang',
-    env: { img: 'assets/paper/env-snow.jpg',  base: '#f1eadc', grain: 5, mottle: 3, relief: 22, fibers: 300, seed: 53 }, liner: { kind: 'stars', a: '#b89a74', b: '#fdfaf1' },
+    env: { img: 'assets/paper/env-snow.jpg',  base: '#b99b76', dark: true, grain: 5, mottle: 3, relief: 22, fibers: 300, seed: 53 }, liner: { kind: 'stars', a: '#b89a74', b: '#fdfaf1' },
     seal: 'wine', table: ['#ebe7df', '#d7d1c6'],
     decor(g) { // 一圈白线缝的针脚
       g.strokeStyle = 'rgba(253,250,241,.85)'; g.lineWidth = 1.5; g.setLineDash([9, 7]); g.lineCap = 'round';
